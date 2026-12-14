@@ -37,9 +37,9 @@ The server sends a definition. It follows the JSON shape of
   "states": {
     "phone": {
       "meta": { "view": "phone_entry" },
-      "on": { "SUBMIT": { "target": "verifying", "actions": [
-        { "type": "assign", "params": { "path": "/phone", "from": "/event/data/phone" } }
-      ] } }
+      "form": { "fields": { "phone": { "type": "string", "required": true,
+        "pattern": "^\\+?[0-9]{7,15}$", "maxLength": 16, "bind": "/phone" } } },
+      "on": { "SUBMIT": "verifying" }
     },
     "verifying": {
       "meta": { "view": "loading", "history": false },
@@ -81,6 +81,9 @@ navigation after payment, all from the server.
   names fail when the flow is loaded, not halfway through it.
 - **Every problem at once.** Invalid definitions report every issue with a JSON Pointer
   path and a stable code, so your server or CMS can validate before publishing.
+- **Forms the server controls.** A step's fields, their rules and the error messages
+  live in the definition. The engine checks a submit before the flow moves on and saves
+  valid values into context, so a step reached again through back is prefilled.
 - **Real back navigation.** History, steps excluded from history (`meta.history: false`)
   and steps that lock back (`meta.back: false`) behave the same for the iOS swipe, the
   AppBar button and Android system back.
@@ -103,7 +106,7 @@ channels; releases are also checked on 3.32, 3.35, 3.47 and 3.50.
 |---|---|
 | 0.1 ✅ | Engine, conformance suite, Flutter binding |
 | 0.2 ✅ | Inline guard expressions (strict JSONLogic subset), JSON Schema |
-| 0.3 | Forms and field validation |
+| 0.3 ✅ | Forms and field validation |
 | 0.4 | Nested states |
 | 0.5 | Delayed transitions; adapters for Stac and genui/A2UI |
 | 0.6 | CLI: `validate`, `simulate`, graph export |

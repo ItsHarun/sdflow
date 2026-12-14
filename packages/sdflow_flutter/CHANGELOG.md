@@ -1,3 +1,12 @@
+## 0.3.0
+
+- Requires `sdflow` 0.3.0. `FlowStep` gains `form`, `initialValues` (prefill from
+  context) and `formErrors` (what the last submit got wrong, while the step is current).
+- Fix: with the default page, a snapshot that kept the same state (an invalid submit, or
+  an internal transition that changed context) did not rebuild the view. It now does.
+- Fix: on some Flutter versions (seen on 3.32 and 3.35), moving the flow back from code
+  (`step.back()` in a view, or `engine.back()`) threw "setState() called during build".
+
 ## 0.2.0
 
 - Requires `sdflow` 0.2.0, so flows rendered by `FlowNavigator` can use guard

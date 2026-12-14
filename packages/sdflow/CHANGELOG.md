@@ -1,3 +1,20 @@
+## 0.3.0
+
+- Forms: a state can have a `form` whose fields the engine checks when its event
+  (default `SUBMIT`) arrives (SPEC §3.10). Field keywords follow JSON Schema: `type`
+  (`string`, `number`, `integer`, `boolean`), `required`, `minLength`, `maxLength`,
+  `pattern`, `minimum`, `maximum`, `enum`, `const`, plus `title`, `description`,
+  `messages` and `bind`. `rules` add cross-field checks as guard expressions.
+- An invalid submit does not transition. `FlowSnapshot.formErrors` holds one
+  `FieldError(code, message)` per field and `FlowObserver.onFormInvalid` is called.
+- A valid submit saves each bound field into context before transitions are chosen, so
+  guards can read it with no `assign`. An empty optional field removes its value.
+- `FlowDefinition.formOf(state)` returns a `FlowForm` with its fields,
+  `initialValues(context)` for prefill, and `validate(values)` for live checks.
+- New load codes `invalid_pattern` and warning `unhandled_form_event`. Snapshots without
+  `formErrors` (from 0.2) still restore.
+- `flow.schema.json` covers forms; 21 new conformance fixtures.
+
 ## 0.2.0
 
 - Guard expressions: a guard can be a strict subset of [JSONLogic](https://jsonlogic.com)

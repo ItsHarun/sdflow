@@ -15,7 +15,7 @@ swipe, AppBar back, Android system back) stays in sync with the flow.
 
 **[Try it in your browser](https://itsharun.github.io/sdflow/)**: edit a flow as JSON and watch it run live, with its state and event log.
 
-> **Status:** 0.2. Breaking changes may still come in 0.x minor versions.
+> **Status:** 0.3. Breaking changes may still come in 0.x minor versions.
 
 ## Usage
 
@@ -52,6 +52,20 @@ Inside a view, `step` (or `FlowStep.of(context)`) gives you what the step needs:
 Text(step.meta['label'] as String);           // per-step config from the server
 step.send('SUBMIT', {'value': controller.text}); // move the flow
 AppBar(automaticallyImplyLeading: step.canGoBack);
+```
+
+If the state has a `form`, the engine checks each submit. A view draws the fields,
+prefills them and shows what the engine rejected:
+
+```dart
+for (final field in step.form!.fields)
+  TextFormField(
+    initialValue: step.initialValues[field.name]?.toString(), // after BACK, too
+    decoration: InputDecoration(
+      labelText: field.title,
+      errorText: step.formErrors[field.name]?.message,
+    ),
+  ),
 ```
 
 See [the example](https://github.com/ItsHarun/sdflow/blob/main/packages/sdflow_flutter/example/main.dart)

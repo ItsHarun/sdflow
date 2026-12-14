@@ -14,7 +14,7 @@ defined as JSON, with a pure Dart engine that has no dependencies.
 
 **[Try it in your browser](https://itsharun.github.io/sdflow/)**: edit a flow as JSON and watch it run live, with its state and event log.
 
-> **Status:** 0.2. Breaking changes may still come in 0.x minor versions.
+> **Status:** 0.3. Breaking changes may still come in 0.x minor versions.
 > Specification: [SPEC.md](https://github.com/ItsHarun/sdflow/blob/main/SPEC.md).
 
 ## Quick start
@@ -72,6 +72,9 @@ render from `definition.metaOf(engine.snapshot.state!)` and rebuild on `engine.c
 - Snapshots you can persist and resume with `FlowEngine.restore`
 - Validation that reports **every** problem with a JSON Pointer path and a stable code
 - Inline guard expressions: a strict, load-time checked subset of [JSONLogic](https://jsonlogic.com)
+- Forms: typed fields with `required`, length, `pattern`, range, `enum` and `const`
+  checks, cross-field rules, per-field errors in the snapshot, and values saved to
+  context (`definition.formOf(state)`, `FlowForm.validate`)
 - A [JSON Schema](https://github.com/ItsHarun/sdflow/blob/main/flow.schema.json) for editors and server-side checks
 - A [language-neutral conformance suite](https://github.com/ItsHarun/sdflow/tree/main/conformance)
 
