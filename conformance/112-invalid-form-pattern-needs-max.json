@@ -1,0 +1,36 @@
+{
+  "name": "a pattern needs maxLength",
+  "spec": [
+    "3.10"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "form": {
+          "fields": {
+            "f": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            }
+          }
+        },
+        "on": {
+          "SUBMIT": "done"
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "expectIssues": [
+    {
+      "code": "missing_field",
+      "path": "/states/a/form/fields/f/maxLength"
+    }
+  ]
+}

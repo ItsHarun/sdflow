@@ -1,0 +1,37 @@
+{
+  "name": "a lower bound above the upper bound is rejected",
+  "spec": [
+    "3.10"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "form": {
+          "fields": {
+            "f": {
+              "type": "number",
+              "minimum": 5,
+              "maximum": 1
+            }
+          }
+        },
+        "on": {
+          "SUBMIT": "done"
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "expectIssues": [
+    {
+      "code": "invalid_value",
+      "path": "/states/a/form/fields/f/minimum"
+    }
+  ]
+}

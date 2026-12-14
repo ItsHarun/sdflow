@@ -1,0 +1,37 @@
+{
+  "name": "a pattern that does not compile is rejected",
+  "spec": [
+    "3.10"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "form": {
+          "fields": {
+            "f": {
+              "type": "string",
+              "pattern": "([0-9",
+              "maxLength": 5
+            }
+          }
+        },
+        "on": {
+          "SUBMIT": "done"
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "expectIssues": [
+    {
+      "code": "invalid_pattern",
+      "path": "/states/a/form/fields/f/pattern"
+    }
+  ]
+}

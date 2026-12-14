@@ -1,6 +1,6 @@
 # RFC 0002: Forms and field validation (sdflow 0.3.0)
 
-- **Status:** Proposed
+- **Status:** Accepted, shipped in 0.3.0. SPEC §3.10 is normative; [Changes while building](#changes-while-building) lists where it differs from this proposal.
 - **Resolves:** SPEC §1.2 "Forms, field validation, data binding"; revisits D5
 - **Target:** `sdflow` 0.3.0 and `sdflow_flutter` 0.3.0
 
@@ -105,15 +105,15 @@ Field order is the key order of `fields`, so renderers can draw them in order.
 4. **Invalid submit:** no transition, no actions, no binding. The snapshot gets
    `formErrors` (field name → `{code, message?}`, `""` for form-wide errors) and
    observers get `onFormInvalid(state, errors)`. Errors stay until the next submit in
-   this state or until the state is left.
+   this state or until a state is entered.
 5. **Valid submit:** `formErrors` is cleared, each bound field is written to context
    (empty optional fields are unset), then transitions are selected as usual. Guards and
    actions see the saved values, so the age gate needs no `assign`.
 6. **Prefill:** `FlowDefinition.formOf(state)` and `FlowStep.form` give a view the
-   fields, and the current context value at each `bind` pointer as initial values.
+   fields, and `initialValues` gives the current context value at each `bind` pointer.
    BACK therefore shows earlier answers. Context still does not roll back on BACK (D5
    stays "no"; prefill is what users expected rollback to give them).
-7. **Live checks:** `FlowDefinition.validateForm(state, values)` runs steps 2 and 3
+7. **Live checks:** `formOf(state).validate(values, context: ...)` runs steps 2 and 3
    without touching the engine, so a view can show errors while the user types.
 
 Error codes: `required`, `type`, `minLength`, `maxLength`, `pattern`, `minimum`,
@@ -139,9 +139,11 @@ Python, so a server can re-check with its own engine.
 No widgets (the binding has no design system). `FlowStep` gains:
 
 ```dart
-FlowForm? get form;               // null when the state has no form
-// FlowForm: fields (ordered), initialValues (from bind), errors (from the snapshot),
-// Map<String, FieldError> validate(JsonMap values)
+FlowForm? get form;                     // null when the state has no form
+JsonMap get initialValues;              // from each field's bind
+Map<String, FieldError> get formErrors; // from the snapshot, when this state is current
+// FlowForm: event, fields (ordered), initialValues(context),
+// Map<String, FieldError> validate(JsonMap values, {JsonMap context})
 ```
 
 The playground's `form` view moves from its own `meta.fields` to `form`, which also
@@ -167,6 +169,24 @@ documents the feature by example.
    after the scalar types ship.
 4. **Should `messages` support `{min}`-style placeholders?** Recommendation: no. Errors
    carry the code, and apps that need formatting can localise by code.
+
+## Changes while building
+
+- **Load codes are more specific** than the single `invalid_value` proposed above:
+  an unknown keyword or `messages` code is `unknown_field`; a `pattern` without
+  `maxLength` is `missing_field` at `…/maxLength`; a bad `bind` is `invalid_pointer`; a
+  bad field name is `invalid_name`. They match how §6 already reports the same mistakes
+  elsewhere.
+- **Live checks live on `FlowForm`** (`formOf(state).validate(...)`) instead of
+  `FlowDefinition.validateForm`, so a view that has the form needs no state key.
+- **Errors clear on entering any state**, including re-entering the same state through
+  a transition that targets it. Events handled in the state without a target leave
+  them as they are.
+- **A rule adds at most one error per field**: once a rule fails for a field, later
+  rules for that field are skipped.
+- **`FlowNavigator` rebuilds pages in place.** A submit that only sets `formErrors`
+  keeps the same page; the default page now reads its child from the current page, so
+  the view shows the errors (it previously kept the first child it was built with).
 
 ## Effort
 

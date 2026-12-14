@@ -1,0 +1,35 @@
+{
+  "name": "a final state cannot have a form",
+  "spec": [
+    "3.10"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "on": {
+          "GO": "done"
+        }
+      },
+      "done": {
+        "type": "final",
+        "form": {
+          "fields": {
+            "f": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  },
+  "expectIssues": [
+    {
+      "code": "invalid_value",
+      "path": "/states/done/form"
+    }
+  ]
+}

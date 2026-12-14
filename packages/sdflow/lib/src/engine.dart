@@ -56,6 +56,9 @@ abstract class FlowObserver {
   /// [event] matched no transition in [state] and was ignored.
   void onUnhandled(String state, FlowEvent event) {}
 
+  /// A submit of [state]'s form was rejected with [errors] (SPEC §3.10).
+  void onFormInvalid(String state, Map<String, FieldError> errors) {}
+
   /// A service started.
   void onInvokeStart(String invokeId, JsonMap input) {}
 
@@ -128,7 +131,8 @@ final class FlowEngine {
           .._context = copyJson(snapshot.context) as JsonMap
           .._history = [...snapshot.history]
           .._output = snapshot.output
-          .._error = snapshot.error;
+          .._error = snapshot.error
+          .._formErrors = snapshot.formErrors;
     if (engine._status == FlowStatus.active && engine._node.invoke != null) {
       engine._startInvoke(engine._node, const FlowEvent._('sdflow.restore'));
     }
@@ -150,6 +154,7 @@ final class FlowEngine {
   List<String> _history = [];
   Object? _output;
   FlowErrorInfo? _error;
+  Map<String, FieldError> _formErrors = const {};
 
   final _queue = Queue<_Queued>();
   final _changes = StreamController<FlowSnapshot>.broadcast();
@@ -228,6 +233,7 @@ final class FlowEngine {
         output: _output,
         error: _error,
         meta: _state == null ? null : _node.meta,
+        formErrors: _formErrors,
       );
 
   /// Emits a snapshot after every event that changed the flow.
@@ -306,12 +312,36 @@ final class FlowEngine {
     if (event.type == 'BACK' && !node.on.containsKey('BACK')) {
       return _processBack(node, event);
     }
+    final form = node.form;
+    final submitted = form != null && event.type == form.event;
+    if (submitted && !_submit(node, form, event)) return true;
     final transition = _select(node.on[event.type] ?? const [], event);
     if (transition == null) {
       _notify((o) => o.onUnhandled(node.key, event));
-      return false;
+      return submitted; // a valid submit saved its values
     }
     _take(node, transition, event);
+    return true;
+  }
+
+  /// Checks a form submit (SPEC §3.10). Valid values are saved to context;
+  /// invalid ones are recorded in [_formErrors]. Returns whether it was valid.
+  bool _submit(_State node, FlowForm form, FlowEvent event) {
+    final errors = form._validate(
+        event.data,
+        _scope(event),
+        (condition, error) => _notify((o) => o.onError(FlowErrorInfo(
+            'expression_failed',
+            'rule at "${condition.path}" ${error.message}'))));
+    _formErrors = errors;
+    if (errors.isNotEmpty) {
+      _notify((o) => o.onFormInvalid(node.key, errors));
+      return false;
+    }
+    if (form._bind(event.data, _context) case final pointer?) {
+      _fail(FlowErrorInfo(
+          'assign_conflict', 'form cannot write context at "$pointer"'));
+    }
     return true;
   }
 
@@ -404,6 +434,7 @@ final class FlowEngine {
     final seen = _history.lastIndexOf(key);
     if (seen >= 0) _history = _history.sublist(0, seen);
     _state = key;
+    _formErrors = const {};
     _notify((o) => o.onTransition(from, key, event));
     final node = _node;
     _runActions(node.entry, event);

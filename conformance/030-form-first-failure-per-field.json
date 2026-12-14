@@ -1,0 +1,112 @@
+{
+  "name": "each field reports only its first failed check, in a fixed order",
+  "spec": [
+    "3.10"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "form": {
+          "fields": {
+            "pin": {
+              "type": "string",
+              "minLength": 4,
+              "maxLength": 4,
+              "pattern": "^[0-9]+$",
+              "enum": [
+                "1234"
+              ]
+            }
+          }
+        },
+        "on": {
+          "SUBMIT": "done"
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "SUBMIT",
+        "data": {
+          "pin": 12
+        }
+      },
+      "expect": {
+        "state": "a",
+        "formErrors": {
+          "pin": {
+            "code": "type"
+          }
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "SUBMIT",
+        "data": {
+          "pin": "ab"
+        }
+      },
+      "expect": {
+        "state": "a",
+        "formErrors": {
+          "pin": {
+            "code": "minLength"
+          }
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "SUBMIT",
+        "data": {
+          "pin": "abcd"
+        }
+      },
+      "expect": {
+        "state": "a",
+        "formErrors": {
+          "pin": {
+            "code": "pattern"
+          }
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "SUBMIT",
+        "data": {
+          "pin": "0000"
+        }
+      },
+      "expect": {
+        "state": "a",
+        "formErrors": {
+          "pin": {
+            "code": "enum"
+          }
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "SUBMIT",
+        "data": {
+          "pin": "1234"
+        }
+      },
+      "expect": {
+        "state": "done"
+      }
+    }
+  ]
+}

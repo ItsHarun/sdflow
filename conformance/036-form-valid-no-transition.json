@@ -1,0 +1,72 @@
+{
+  "name": "a valid submit with no matching transition still saves its values",
+  "spec": [
+    "3.10"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "form": {
+          "fields": {
+            "name": {
+              "type": "string",
+              "required": true,
+              "bind": "/name"
+            }
+          }
+        },
+        "on": {
+          "SUBMIT": {
+            "target": "done",
+            "guard": {
+              "==": [
+                {
+                  "var": "context.name"
+                },
+                "Ada"
+              ]
+            }
+          }
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "SUBMIT",
+        "data": {
+          "name": "Bob"
+        }
+      },
+      "expect": {
+        "state": "a",
+        "formErrors": {},
+        "context": {
+          "name": "Bob"
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "SUBMIT",
+        "data": {
+          "name": "Ada"
+        }
+      },
+      "expect": {
+        "state": "done",
+        "context": {
+          "name": "Ada"
+        }
+      }
+    }
+  ]
+}

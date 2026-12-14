@@ -1,0 +1,59 @@
+{
+  "name": "an empty optional field passes and removes its bound value",
+  "spec": [
+    "3.10"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "form": {
+          "fields": {
+            "nick": {
+              "type": "string",
+              "minLength": 3,
+              "bind": "/nick"
+            },
+            "age": {
+              "type": "integer",
+              "minimum": 18,
+              "bind": "/age"
+            }
+          }
+        },
+        "on": {
+          "SUBMIT": "done"
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    },
+    "context": {
+      "nick": "old",
+      "age": 40,
+      "keep": true
+    }
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "SUBMIT",
+        "data": {
+          "nick": "",
+          "age": null
+        }
+      },
+      "expect": {
+        "state": "done",
+        "formErrors": {},
+        "context": {
+          "keep": true
+        }
+      }
+    }
+  ]
+}

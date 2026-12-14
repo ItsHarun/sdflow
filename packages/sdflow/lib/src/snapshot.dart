@@ -57,6 +57,7 @@ final class FlowSnapshot {
     required this.output,
     required this.error,
     required this.meta,
+    this.formErrors = const {},
   });
 
   /// Reads a snapshot written by [toJson]. Throws [FormatException].
@@ -64,6 +65,7 @@ final class FlowSnapshot {
     final status = _field<String>(json, 'status');
     final error = json['error'];
     final meta = json['meta'];
+    final formErrors = json['formErrors'];
     return FlowSnapshot._(
       flowId: _field<String>(json, 'flowId'),
       flowVersion: _field<String>(json, 'flowVersion'),
@@ -81,6 +83,12 @@ final class FlowSnapshot {
       output: copyJson(json['output'], frozen: true),
       error: error is JsonMap ? FlowErrorInfo.fromJson(error) : null,
       meta: meta is JsonMap ? copyJson(meta, frozen: true) as JsonMap : null,
+      formErrors: formErrors is JsonMap
+          ? Map.unmodifiable({
+              for (final e in formErrors.entries)
+                e.key: FieldError.fromJson(_field<JsonMap>(formErrors, e.key)),
+            })
+          : const {},
     );
   }
 
@@ -111,6 +119,11 @@ final class FlowSnapshot {
   /// The current state's `meta`, for renderers.
   final JsonMap? meta;
 
+  /// Why the last submit of the current state's form was rejected: field
+  /// name → error, `""` for form-wide rules. Empty after a valid submit and
+  /// whenever a state is entered (SPEC §3.10).
+  final Map<String, FieldError> formErrors;
+
   /// JSON form, for persistence.
   JsonMap toJson() => {
         'flowId': flowId,
@@ -122,6 +135,9 @@ final class FlowSnapshot {
         'output': output,
         'error': error?.toJson(),
         'meta': meta,
+        'formErrors': {
+          for (final e in formErrors.entries) e.key: e.value.toJson(),
+        },
       };
 }
 

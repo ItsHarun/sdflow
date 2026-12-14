@@ -50,6 +50,7 @@ All keys are optional and only listed keys are checked.
 | `context`, `output` | Deep JSON equality |
 | `history` | `snapshot.history`, in order |
 | `canGoBack` | `engine.canGoBack` |
+| `formErrors` | `snapshot.formErrors`: field name → `{code, message?}` (§3.10) |
 | `actionsCalled` | Named actions called **during this step**, in order |
 | `servicesCalled` | `[{ "src", "input" }]` called during this step (including start, for the first step) |
 

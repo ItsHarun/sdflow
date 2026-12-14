@@ -1,0 +1,57 @@
+{
+  "name": "only the form's own event is checked",
+  "spec": [
+    "3.10"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "form": {
+          "fields": {
+            "name": {
+              "type": "string",
+              "required": true
+            }
+          },
+          "event": "NEXT"
+        },
+        "on": {
+          "NEXT": "done",
+          "SKIP": "done"
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "NEXT",
+        "data": {}
+      },
+      "expect": {
+        "state": "a",
+        "formErrors": {
+          "name": {
+            "code": "required"
+          }
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "SKIP",
+        "data": {}
+      },
+      "expect": {
+        "state": "done"
+      }
+    }
+  ]
+}

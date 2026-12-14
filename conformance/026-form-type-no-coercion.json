@@ -1,0 +1,101 @@
+{
+  "name": "values are not coerced: a string is not a number",
+  "spec": [
+    "3.10"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "form": {
+          "fields": {
+            "age": {
+              "type": "integer"
+            },
+            "score": {
+              "type": "number"
+            },
+            "ok": {
+              "type": "boolean"
+            },
+            "name": {
+              "type": "string"
+            }
+          }
+        },
+        "on": {
+          "SUBMIT": "done"
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "SUBMIT",
+        "data": {
+          "age": "17",
+          "score": "1.5",
+          "ok": "true",
+          "name": 5
+        }
+      },
+      "expect": {
+        "state": "a",
+        "formErrors": {
+          "age": {
+            "code": "type"
+          },
+          "score": {
+            "code": "type"
+          },
+          "ok": {
+            "code": "type"
+          },
+          "name": {
+            "code": "type"
+          }
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "SUBMIT",
+        "data": {
+          "age": 17.5,
+          "score": 1.5,
+          "ok": false,
+          "name": "x"
+        }
+      },
+      "expect": {
+        "state": "a",
+        "formErrors": {
+          "age": {
+            "code": "type"
+          }
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "SUBMIT",
+        "data": {
+          "age": 17,
+          "score": -2,
+          "ok": true,
+          "name": "x"
+        }
+      },
+      "expect": {
+        "state": "done"
+      }
+    }
+  ]
+}

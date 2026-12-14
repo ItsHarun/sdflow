@@ -1,0 +1,90 @@
+{
+  "name": "minimum and maximum are inclusive",
+  "spec": [
+    "3.10"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "form": {
+          "fields": {
+            "age": {
+              "type": "integer",
+              "minimum": 13,
+              "maximum": 120
+            },
+            "ratio": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          }
+        },
+        "on": {
+          "SUBMIT": "done"
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "SUBMIT",
+        "data": {
+          "age": 12,
+          "ratio": 1.01
+        }
+      },
+      "expect": {
+        "state": "a",
+        "formErrors": {
+          "age": {
+            "code": "minimum"
+          },
+          "ratio": {
+            "code": "maximum"
+          }
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "SUBMIT",
+        "data": {
+          "age": 121,
+          "ratio": -0.5
+        }
+      },
+      "expect": {
+        "state": "a",
+        "formErrors": {
+          "age": {
+            "code": "maximum"
+          },
+          "ratio": {
+            "code": "minimum"
+          }
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "SUBMIT",
+        "data": {
+          "age": 13,
+          "ratio": 1
+        }
+      },
+      "expect": {
+        "state": "done"
+      }
+    }
+  ]
+}

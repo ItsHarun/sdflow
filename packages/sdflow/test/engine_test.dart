@@ -472,6 +472,254 @@ void main() {
     });
   });
 
+  group('forms', () {
+    JsonMap withForm(JsonMap form, {JsonMap? on}) => _flow({
+          'a': {
+            'form': form,
+            'on': on ?? {'SUBMIT': 'done'},
+          },
+          'done': {'type': 'final'},
+        });
+
+    List<FlowIssue> issuesOf(JsonMap form) {
+      try {
+        FlowDefinition.parse(withForm(form));
+        return const [];
+      } on FlowDefinitionException catch (e) {
+        return e.issues;
+      }
+    }
+
+    final profile = FlowDefinition.parse(withForm({
+      'fields': {
+        'name': {
+          'type': 'string',
+          'title': 'Name',
+          'required': true,
+          'bind': '/user/name',
+        },
+        'age': {'type': 'integer', 'minimum': 13, 'bind': '/user/age'},
+        'confirm': {'type': 'boolean'},
+      },
+      'rules': [
+        {
+          'check': {
+            '!=': [
+              {'var': 'context.banned'},
+              true,
+            ],
+          },
+          'message': 'Not allowed',
+        },
+      ],
+    }));
+
+    test('formOf exposes fields in order with their schema', () {
+      final form = profile.formOf('a')!;
+      expect(form.event, 'SUBMIT');
+      expect(form.fields.map((f) => f.name), ['name', 'age', 'confirm']);
+      expect(form.fields.first.title, 'Name');
+      expect(form.fields.first.isRequired, isTrue);
+      expect(form.fields.first.bind, '/user/name');
+      expect(form.fields[1].schema['minimum'], 13);
+      expect(profile.formOf('done'), isNull);
+      expect(() => profile.formOf('nope'), throwsArgumentError);
+    });
+
+    test('initialValues prefills bound fields from context', () {
+      final form = profile.formOf('a')!;
+      expect(
+          form.initialValues({
+            'user': {'name': 'Ada'},
+          }),
+          {'name': 'Ada'});
+    });
+
+    test('validate runs field checks, then rules against context', () {
+      final form = profile.formOf('a')!;
+      expect(form.validate({'age': 12}), {
+        'name': const FieldError('required'),
+        'age': const FieldError('minimum')
+      });
+      expect(form.validate({'name': 'Ada'}), isEmpty);
+      expect(form.validate({'name': 'Ada'}, context: {'banned': true}),
+          {'': const FieldError('rule', 'Not allowed')});
+    });
+
+    test('BACK prefill: values bound before leaving are there on return', () {
+      final engine = FlowEngine(
+          FlowDefinition.parse(_flow({
+            'a': {
+              'form': {
+                'fields': {
+                  'name': {'type': 'string', 'bind': '/name'},
+                },
+              },
+              'on': {'SUBMIT': 'b'},
+            },
+            'b': {
+              'on': {'DONE': 'c'},
+            },
+            'c': {'type': 'final'},
+          })),
+          registry: const FlowRegistry())
+        ..start()
+        ..send(const FlowEvent('SUBMIT', data: {'name': 'Ada'}))
+        ..back();
+      expect(engine.snapshot.state, 'a');
+      expect(
+          engine.definition.formOf('a')!.initialValues(engine.snapshot.context),
+          {'name': 'Ada'});
+    });
+
+    test('an invalid submit notifies onFormInvalid and emits a snapshot',
+        () async {
+      final observer = _FormRecorder();
+      final engine = FlowEngine(profile,
+          registry: const FlowRegistry(), observer: observer)
+        ..start();
+      final next = engine.changes.first;
+      engine.send(const FlowEvent('SUBMIT', data: {'age': 'x'}));
+      expect((await next).formErrors.keys, ['name', 'age']);
+      expect(observer.invalid, ['a name:required age:type']);
+    });
+
+    test('a rule with a type mismatch fails and reports expression_failed', () {
+      final observer = _Recorder();
+      final engine = FlowEngine(
+          FlowDefinition.parse(withForm({
+            'fields': {
+              'n': {'type': 'string'},
+            },
+            'rules': [
+              {
+                'check': {
+                  '<': [
+                    {'var': 'event.data.n'},
+                    5,
+                  ],
+                },
+                'field': 'n',
+                'message': 'too big',
+              },
+            ],
+          })),
+          registry: const FlowRegistry(),
+          observer: observer)
+        ..start()
+        ..send(const FlowEvent('SUBMIT', data: {'n': 'abc'}));
+      expect(engine.snapshot.state, 'a');
+      expect(
+          engine.snapshot.formErrors['n'], const FieldError('rule', 'too big'));
+      expect(observer.errors, ['expression_failed']);
+    });
+
+    test('form errors survive toJson, fromJson and restore', () {
+      final engine = FlowEngine(profile, registry: const FlowRegistry())
+        ..start()
+        ..send(const FlowEvent('SUBMIT', data: {}));
+      final json = jsonDecode(jsonEncode(engine.snapshot.toJson())) as JsonMap;
+      final snapshot = FlowSnapshot.fromJson(json);
+      expect(snapshot.formErrors, {'name': const FieldError('required')});
+      final restored =
+          FlowEngine.restore(profile, snapshot, registry: const FlowRegistry());
+      expect(restored.snapshot.formErrors, snapshot.formErrors);
+      final legacy = {...json}..remove('formErrors');
+      expect(FlowSnapshot.fromJson(legacy).formErrors, isEmpty);
+    });
+
+    test('binding over a non-object stops the flow with assign_conflict', () {
+      final engine = FlowEngine(
+          FlowDefinition.parse({
+            ...withForm({
+              'fields': {
+                'n': {'type': 'string', 'bind': '/user/name'},
+              },
+            }),
+            'context': {'user': 'not an object'},
+          }),
+          registry: const FlowRegistry())
+        ..start()
+        ..send(const FlowEvent('SUBMIT', data: {'n': 'Ada'}));
+      expect(engine.snapshot.status, FlowStatus.error);
+      expect(engine.snapshot.error!.code, 'assign_conflict');
+    });
+
+    test('a form event with no transition is a warning', () {
+      final definition = FlowDefinition.parse(withForm({
+        'fields': {
+          'n': {'type': 'string'},
+        },
+      }, on: {
+        'OTHER': 'done'
+      }));
+      expect(definition.warnings.map((w) => (w.code, w.path)),
+          contains(('unhandled_form_event', '/states/a/form')));
+    });
+
+    test('load codes for malformed forms', () {
+      List<(String, String)> codes(JsonMap form) =>
+          [for (final i in issuesOf(form)) (i.code, i.path)];
+      const base = '/states/a/form';
+      expect(codes({}), [('missing_field', '$base/fields')]);
+      expect(
+          codes({
+            'event': 'BACK',
+            'fields': {
+              'n': {'type': 'string'},
+            },
+          }),
+          [('invalid_value', '$base/event')]);
+      expect(
+          codes({
+            'fields': {
+              'bad-name': {'type': 'string'},
+              'n': {'type': 'date'},
+              'm': <String, Object?>{},
+            },
+          }),
+          [
+            ('invalid_name', '$base/fields/bad-name'),
+            ('invalid_value', '$base/fields/n/type'),
+            ('missing_field', '$base/fields/m/type'),
+          ]);
+      expect(
+          codes({
+            'fields': {
+              'n': {
+                'type': 'string',
+                'minLength': -1,
+                'enum': <Object?>[],
+                'const': 3,
+                'messages': {'nope': 'x', 'type': 1},
+              },
+            },
+          }),
+          [
+            ('invalid_value', '$base/fields/n/minLength'),
+            ('invalid_value', '$base/fields/n/enum'),
+            ('invalid_value', '$base/fields/n/const'),
+            ('unknown_field', '$base/fields/n/messages/nope'),
+            ('invalid_value', '$base/fields/n/messages/type'),
+          ]);
+      expect(
+          codes({
+            'fields': {
+              'n': {'type': 'string'},
+            },
+            'rules': [
+              {
+                'check': {'nope': 1},
+              },
+            ],
+          }),
+          [
+            ('missing_field', '$base/rules/0/message'),
+            ('unknown_operator', '$base/rules/0/check/nope'),
+          ]);
+    });
+  });
+
   group('guard expressions', () {
     JsonMap guarded(Object? guard) => _flow({
           'a': {
@@ -590,4 +838,15 @@ final class _Explosive extends FlowObserver {
   @override
   void onTransition(String? from, String to, FlowEvent event) =>
       throw StateError('observer bug');
+}
+
+final class _FormRecorder extends FlowObserver {
+  final invalid = <String>[];
+
+  @override
+  void onFormInvalid(String state, Map<String, FieldError> errors) =>
+      invalid.add([
+        state,
+        for (final e in errors.entries) '${e.key}:${e.value.code}'
+      ].join(' '));
 }

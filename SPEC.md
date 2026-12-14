@@ -1,7 +1,7 @@
 # sdflow — Core Specification
 
 > `sdflow` = "server-driven flow".
-> Status: **v0.2** (guard expressions, §3.9) · Packages: `sdflow` (pure Dart, zero dependencies) and `sdflow_flutter` (§11) · Dart SDK `^3.6.0`
+> Status: **v0.3** (forms, §3.10; guard expressions, §3.9) · Packages: `sdflow` (pure Dart, zero dependencies) and `sdflow_flutter` (§11) · Dart SDK `^3.6.0`
 
 ---
 
@@ -31,7 +31,8 @@ v0.1 is the **pure-Dart engine only**: no Flutter, no rendering. It must be usab
 | Not in v0.1 | Planned |
 |---|---|
 | Flutter widgets, navigation, rendering | 0.2 (`sdflow_flutter`) |
-| Forms, field validation, data binding to widgets | 0.3 |
+| Forms and field validation | ✅ 0.3 (§3.10) |
+| Multi-select fields (`type: array`) | 0.3.x |
 | Nested (compound) and parallel states | 0.4+ |
 | Delayed transitions (`after`), history pseudo-states | 0.5+ |
 | Renderer adapters (Stac, genui/A2UI) | 0.5 |
@@ -138,6 +139,7 @@ Unknown top-level keys are **errors** (catches typos); unknown keys inside `meta
 | `always` | transition(s) | Eventless transitions, checked on entry (§5.4). |
 | `entry` / `exit` | action(s) | Run on entering / leaving. |
 | `invoke` | invoke | Async service started on entry (§5.5). Max one per state in v0.1. |
+| `form` | form | Fields checked when the form's event arrives (§3.10). Not on final states. |
 | `meta` | object | Free-form for renderers. Reserved keys: `view` (string), `history` (bool, default `true`: record this state for BACK), `back` (bool, default `true`: allow BACK while in this state). |
 | `output` | JSON Pointer | **Final states only.** Value reported as the flow's output. |
 
@@ -256,6 +258,78 @@ argument: `{"!": x}` ≡ `{"!": [x]}`. Expressions are evaluated against the sco
 `var` holds a string) makes the guard **false** and reports `onError` with code
 `expression_failed`. The flow keeps running and the next candidate is tried.
 
+### 3.10 Forms
+
+A state may have a `form`: fields the engine checks when the form's event arrives, and
+saves into context when they pass. See [RFC 0002](docs/rfcs/0002-forms.md) for the
+reasoning.
+
+```json
+"profile": {
+  "meta": { "view": "form", "title": "About you" },
+  "form": {
+    "fields": {
+      "name":     { "type": "string", "title": "Full name", "required": true, "maxLength": 80, "bind": "/name" },
+      "postcode": { "type": "string", "required": true, "pattern": "^[0-9]{5}$", "maxLength": 5,
+                    "bind": "/address/postcode", "messages": { "pattern": "Use 5 digits" } },
+      "age":      { "type": "integer", "minimum": 13, "maximum": 120, "bind": "/age" },
+      "terms":    { "type": "boolean", "required": true, "const": true }
+    },
+    "rules": [
+      { "check": { "!=": [{ "var": "event.data.name" }, "admin"] }, "field": "name", "message": "Pick another name" }
+    ]
+  },
+  "on": { "SUBMIT": "done" }
+}
+```
+
+| `form` key | Type | Meaning |
+|---|---|---|
+| `event` | event name | The event that submits the form. Default `SUBMIT`. Not `BACK`. |
+| `fields` | object, ≥ 1 | Field name (`^[a-zA-Z][a-zA-Z0-9_]*$`) → field. Key order is display order. |
+| `rules` | list | `{check, field?, message}`: `check` is a guard expression (§3.9), `field` names a field of this form (omit for a form-wide rule). |
+
+| Field keyword | Applies to | Meaning |
+|---|---|---|
+| `type` | all, required | `string`, `number`, `integer` or `boolean`. `integer` is a number with no fraction (`2.0` passes). |
+| `required` | all | Empty is an error. Empty means missing, `null` or `""`. |
+| `minLength`, `maxLength` | string | Length in Unicode code points, inclusive. |
+| `pattern` | string | ECMAScript regular expression, **not anchored**: write `^…$`. Requires `maxLength`. |
+| `minimum`, `maximum` | number, integer | Inclusive bounds. |
+| `enum` | string, number, integer | A non-empty list of values of the field's type; the value must be one of them. |
+| `const` | all | The value must equal this one (e.g. a terms checkbox must be `true`). |
+| `title`, `description` | all | Annotations for renderers. The engine ignores them. |
+| `bind` | all | A JSON Pointer into context, as in `assign`'s `path` (`/address/postcode`). Valid values are saved there. |
+| `messages` | all | Error code → text, for the field codes below. Optional; apps can localise by code instead. |
+
+**Submitting.** When the form's event arrives while the state is current:
+
+1. **Fields** are checked against `event.data`, in field order. An empty optional field
+   passes. Otherwise checks run in this order and the **first failure per field** is
+   reported: `required`, `type`, `minLength`, `maxLength`, `pattern`, `minimum`,
+   `maximum`, `enum`, `const`. Values are **never coerced**: `"17"` is not an integer.
+   Keys in `event.data` that are not fields are ignored.
+2. **Rules** run in order, only if every field passed. A rule whose `check` is false adds
+   error `rule` with its `message` to its `field` (or to `""` for a form-wide rule); a
+   field keeps its first error. A rule that meets a value of the wrong type counts as
+   false and reports `expression_failed`, as a guard does.
+3. **Invalid:** no transition, no actions, no binding. The snapshot's `formErrors` is set
+   (field name → `{code, message?}`; `message` is the field's `messages[code]` or the
+   rule's message), `onFormInvalid` is called, and a snapshot is emitted.
+4. **Valid:** `formErrors` is cleared, then each bound field is written to context. An
+   empty optional field **removes** its bound value. Then transitions are selected as for
+   any event (§5.2), so guards and actions already see the saved values. If no transition
+   matches, the values stay saved.
+
+Field error codes: `required`, `type`, `minLength`, `maxLength`, `pattern`, `minimum`,
+`maximum`, `enum`, `const`, `rule`.
+
+`formErrors` is cleared whenever a state is entered (including through BACK). Other
+events in the state leave it as it is.
+
+**Prefill.** `FlowForm.initialValues(context)` reads each bound field's current context
+value, so a form reached again through BACK shows what was entered (D5).
+
 ---
 
 ## 4. Public Dart API
@@ -278,6 +352,25 @@ final class FlowIssue {
   final String code;      // stable machine code, e.g. 'unknown_target'
   final String message;   // human-readable
 }
+
+definition.metaOf(state);  // a state's meta
+definition.formOf(state);  // a state's FlowForm, or null (§3.10)
+
+final class FlowForm {
+  String get event;
+  List<FlowField> get fields;            // in order
+  JsonMap initialValues(JsonMap context); // bound fields' current values
+  // Runs the field checks and rules without an engine, e.g. while the user types.
+  Map<String, FieldError> validate(JsonMap values, {JsonMap context = const {}});
+}
+
+final class FlowField {
+  String get name; String get type; bool get isRequired;
+  String? get title; String? get description; String? get bind;
+  JsonMap get schema;                     // the field's raw keywords
+}
+
+final class FieldError { final String code; final String? message; }
 ```
 
 ### 4.2 Registry
@@ -367,6 +460,7 @@ final class FlowSnapshot {
   final Object? output;           // set when status == done
   final FlowErrorInfo? error;     // set when status == error
   final JsonMap? meta;            // current state's meta, for renderers
+  final Map<String, FieldError> formErrors; // last rejected submit (§3.10), else empty
 
   JsonMap toJson();
   factory FlowSnapshot.fromJson(JsonMap json);
@@ -382,6 +476,7 @@ abstract class FlowObserver {
   void onInvokeStart(String invokeId, JsonMap input) {}
   void onInvokeEnd(String invokeId, {Object? output, FlowErrorInfo? error}) {}
   void onError(FlowErrorInfo error) {}      // guard/action threw, loop limit, etc.
+  void onFormInvalid(String state, Map<String, FieldError> errors) {}
   void onDone(Object? output) {}
 }
 ```
@@ -400,6 +495,7 @@ The observer must never be able to change engine state. If it throws, the engine
 Events are processed **one at a time**. An event sent from inside an action (or observer) is queued and processed after the current macrostep completes.
 
 For event `E` in state `S`:
+0. If `S` has a `form` and `E.type` is its event, submit it (§3.10). If it is invalid, stop.
 1. Candidates = `S.on[E.type]` in declared order. If none: `onUnhandled`, stop (no snapshot emitted).
 2. Take the **first** candidate whose guard passes (or that has no guard). If none pass: `onUnhandled`, stop.
 3. If the transition is **internal** (no `target`): run its actions → step 6.
@@ -408,7 +504,7 @@ For event `E` in state `S`:
 6. Emit one snapshot on `changes`.
 
 ### 5.3 Entering a state `T` (with triggering event `E`)
-1. Set current = `T`.
+1. Set current = `T`. Clear `formErrors`.
 2. Run `T.entry`.
 3. If `T` is `final`: status → `done`, output = resolve(`T.output`), `onDone`. Stop processing further queued events.
 4. Evaluate `T.always` (§5.4). If one is taken, it is a normal transition from `T` (exit, actions, history push, enter). `T.invoke` does **not** start.
@@ -444,10 +540,12 @@ For event `E` in state `S`:
 | Unknown guard/action/service name | `FlowEngine(...)` | `FlowDefinitionException` |
 | Guard throws | runtime | treated as `false`, `onError` with code `guard_failed` |
 | Guard expression meets a value of the wrong type | runtime | treated as `false`, `onError` with code `expression_failed` |
+| Form fails its checks (§3.10) | runtime | no transition, `formErrors` set, `onFormInvalid` |
+| Form rule meets a value of the wrong type | runtime | rule fails, `onError` with code `expression_failed` |
 | Named action throws | runtime | remaining actions still run, `onError` with code `action_failed` |
 | Service returns a non-JSON value | runtime | handled as a service error with code `invalid_output` |
 | Service throws something other than `FlowServiceException` | runtime | service error with code `unknown` |
-| `assign`/`increment` type conflict (e.g. path through a string, increment a string) | runtime | status `error`, code `assign_conflict` |
+| `assign`/`increment`/form `bind` type conflict (e.g. path through a string, increment a string) | runtime | status `error`, code `assign_conflict` |
 | Service fails without `onError` | runtime | status `error` |
 | `always` loop > 100 | runtime | status `error`, code `always_loop` |
 | Snapshot id/version mismatch | `restore` | `FlowRestoreException` |
@@ -463,9 +561,9 @@ Each rule has a stable `code`. That makes them part of the public contract and t
 | Code | Rule |
 |---|---|
 | `unsupported_version` | `sdflow` ≠ 1 |
-| `invalid_value` | Wrong JSON type, or a value outside the allowed set (e.g. `type: "middle"`) |
+| `invalid_value` | Wrong JSON type, or a value outside the allowed set (e.g. `type: "middle"`). Forms: a keyword for another field type, `minimum` > `maximum`, a rule naming an unknown field, `form` on a final state |
 | `missing_field` | A required key is absent |
-| `unknown_field` | Unknown key outside `meta` / `params` |
+| `unknown_field` | Unknown key outside `meta` / `params` (including unknown field keywords and `messages` codes) |
 | `invalid_name` | State, event or ref name fails its regex |
 | `reserved_event` | Author uses `sdflow.*` as an event name |
 | `unknown_initial` | `initial` is not a state key |
@@ -478,6 +576,8 @@ Each rule has a stable `code`. That makes them part of the public contract and t
 | `invalid_arity` | A guard expression operator has the wrong number of arguments |
 | `type_mismatch` | A guard expression can never type-check, or does not produce a boolean |
 | `expression_too_large` | A guard expression has more than 256 nodes or depth over 32 |
+| `invalid_pattern` | A form field's `pattern` is not a valid regular expression |
+| `unhandled_form_event` | **Warning**: a state's `form.event` has no `on` entry in that state |
 | `unreachable_state` | **Warning** (reported in `definition.warnings`, not thrown) |
 | `no_final_state` | **Warning** |
 | `unknown_guard` / `unknown_action` / `unknown_service` | Engine construction only |
@@ -501,7 +601,7 @@ Location: `conformance/` at repo root, **language-neutral JSON**, so ports (Type
 ```
 
 - `registry` uses **stub semantics**: a guard maps to a fixed bool, a service maps to `{ "resolve": json }` or `{ "reject": { "code": "..." } }`, and actions are recorded calls.
-- An expect can assert `state`, `status`, `context` (deep equal), `history`, `output`, `actionsCalled` (ordered names) or `issues` (for definitions that should fail validation, by `code` + `path`).
+- An expect can assert `state`, `status`, `context` (deep equal), `history`, `output`, `formErrors`, `actionsCalled` (ordered names) or `issues` (for definitions that should fail validation, by `code` + `path`).
 - Target for v0.1: **at least one fixture for every normative rule in §5 and every code in §6.**
 
 ---
@@ -539,6 +639,7 @@ Runtime dependencies of `sdflow`: **none**. Dev: `test`, `lints`.
 - [x] README: quick start, XState relationship, and what sdflow is *not*
 - [x] CHANGELOG and LICENSE in place; version `0.1.0`; `pub publish --dry-run` passes
 - [x] `flow.schema.json` (JSON Schema 2020-12 for §3), validated against every fixture in CI (0.2)
+- [x] Forms (§3.10): every field and rule error code and every form load code covered by a fixture or unit test (0.3)
 
 ---
 
@@ -550,9 +651,10 @@ Runtime dependencies of `sdflow`: **none**. Dev: `test`, `lints`.
 | D2 | License | BSD-3-Clause (Dart ecosystem norm) |
 | D3 | XState fidelity | Superset of XState's JSON shape; sdflow keys are additive |
 | D4 | Where event payload lives | `event.data` (avoids collisions with `type`) |
-| D5 | Does context roll back on BACK? | No; revisit with forms in 0.3 |
+| D5 | Does context roll back on BACK? | No. Forms prefill from context instead (§3.10), which is what users expected rollback to give them |
 | D6 | Publisher | Verified publisher `harunrashid.dev` |
 | D7 | Expression language | Strict JSONLogic subset (§3.9), shipped in 0.2. See [RFC 0001](docs/rfcs/0001-guard-expressions.md) |
+| D8 | Forms | A `form` state key with a JSON Schema-style field subset, checked by the engine (§3.10), shipped in 0.3. See [RFC 0002](docs/rfcs/0002-forms.md) |
 
 ---
 
@@ -584,6 +686,9 @@ final class FlowStep {            // what a view sees; also FlowStep.of(context)
   JsonMap get context;
   JsonMap get meta;               // this state's meta (not the current state's)
   bool get canGoBack;
+  FlowForm? get form;             // this state's form (§3.10), or null
+  JsonMap get initialValues;      // prefill: bound fields' current context values
+  Map<String, FieldError> get formErrors; // empty unless this state is current
   void send(String type, [JsonMap data = const {}]);
   void back();
 }

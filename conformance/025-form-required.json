@@ -1,0 +1,81 @@
+{
+  "name": "an invalid submit stays put and reports per-field errors",
+  "spec": [
+    "3.10"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "form": {
+          "fields": {
+            "name": {
+              "type": "string",
+              "required": true,
+              "messages": {
+                "required": "Enter your name"
+              }
+            },
+            "email": {
+              "type": "string",
+              "required": true
+            }
+          }
+        },
+        "on": {
+          "SUBMIT": {
+            "target": "done",
+            "actions": "track"
+          }
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "SUBMIT",
+        "data": {
+          "name": "",
+          "email": null
+        }
+      },
+      "expect": {
+        "state": "a",
+        "history": [],
+        "actionsCalled": [],
+        "formErrors": {
+          "name": {
+            "code": "required",
+            "message": "Enter your name"
+          },
+          "email": {
+            "code": "required"
+          }
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "SUBMIT",
+        "data": {
+          "name": "Ada",
+          "email": "a@b.co"
+        }
+      },
+      "expect": {
+        "state": "done",
+        "actionsCalled": [
+          "track"
+        ],
+        "formErrors": {}
+      }
+    }
+  ]
+}

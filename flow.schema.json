@@ -38,6 +38,7 @@
         "entry": { "$ref": "#/$defs/actions" },
         "exit": { "$ref": "#/$defs/actions" },
         "invoke": { "$ref": "#/$defs/invoke" },
+        "form": { "$ref": "#/$defs/form" },
         "meta": {
           "type": "object",
           "properties": {
@@ -49,8 +50,93 @@
         "output": { "$ref": "#/$defs/scopePointer" }
       },
       "if": { "properties": { "type": { "const": "final" } }, "required": ["type"] },
-      "then": { "not": { "anyOf": [{ "required": ["on"] }, { "required": ["always"] }, { "required": ["invoke"] }] } },
+      "then": { "not": { "anyOf": [{ "required": ["on"] }, { "required": ["always"] }, { "required": ["invoke"] }, { "required": ["form"] }] } },
       "else": { "not": { "required": ["output"] } }
+    },
+    "form": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fields"],
+      "properties": {
+        "event": { "type": "string", "pattern": "^[A-Z][A-Z0-9_.]*$", "not": { "const": "BACK" } },
+        "fields": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "pattern": "^[a-zA-Z][a-zA-Z0-9_]*$" },
+          "additionalProperties": { "$ref": "#/$defs/field" }
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["check", "message"],
+            "properties": {
+              "check": { "$ref": "#/$defs/expression" },
+              "field": { "type": "string" },
+              "message": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "field": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "dependentRequired": { "pattern": ["maxLength"] },
+          "properties": {
+            "type": { "const": "string" },
+            "required": true, "title": true, "description": true, "bind": true, "messages": true,
+            "minLength": { "type": "integer", "minimum": 0 },
+            "maxLength": { "type": "integer", "minimum": 0 },
+            "pattern": { "type": "string", "format": "regex" },
+            "enum": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+            "const": { "type": "string" }
+          },
+          "allOf": [{ "$ref": "#/$defs/fieldCommon" }]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": {
+            "type": { "enum": ["number", "integer"] },
+            "required": true, "title": true, "description": true, "bind": true, "messages": true,
+            "minimum": { "type": "number" },
+            "maximum": { "type": "number" },
+            "enum": { "type": "array", "minItems": 1, "items": { "type": "number" } },
+            "const": { "type": "number" }
+          },
+          "allOf": [{ "$ref": "#/$defs/fieldCommon" }]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": {
+            "type": { "const": "boolean" },
+            "required": true, "title": true, "description": true, "bind": true, "messages": true,
+            "const": { "type": "boolean" }
+          },
+          "allOf": [{ "$ref": "#/$defs/fieldCommon" }]
+        }
+      ]
+    },
+    "fieldCommon": {
+      "properties": {
+        "required": { "type": "boolean" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "bind": { "type": "string", "pattern": "^(/([^~]|~[01])*)+$" },
+        "messages": {
+          "type": "object",
+          "propertyNames": { "enum": ["required", "type", "minLength", "maxLength", "pattern", "minimum", "maximum", "enum", "const"] },
+          "additionalProperties": { "type": "string" }
+        }
+      }
     },
     "transitions": {
       "anyOf": [

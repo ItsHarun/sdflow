@@ -1,0 +1,112 @@
+{
+  "name": "rules run only when every field passes, and can be form-wide",
+  "spec": [
+    "3.10"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "form": {
+          "fields": {
+            "password": {
+              "type": "string",
+              "required": true,
+              "minLength": 8
+            },
+            "confirm": {
+              "type": "string",
+              "required": true
+            }
+          },
+          "rules": [
+            {
+              "check": {
+                "==": [
+                  {
+                    "var": "event.data.password"
+                  },
+                  {
+                    "var": "event.data.confirm"
+                  }
+                ]
+              },
+              "field": "confirm",
+              "message": "Passwords don't match"
+            },
+            {
+              "check": {
+                "!": {
+                  "var": "context.locked"
+                }
+              },
+              "message": "Try again later"
+            }
+          ]
+        },
+        "on": {
+          "SUBMIT": "done"
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    },
+    "context": {
+      "locked": false
+    }
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "SUBMIT",
+        "data": {
+          "password": "short",
+          "confirm": "other"
+        }
+      },
+      "expect": {
+        "state": "a",
+        "formErrors": {
+          "password": {
+            "code": "minLength"
+          }
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "SUBMIT",
+        "data": {
+          "password": "longenough",
+          "confirm": "other"
+        }
+      },
+      "expect": {
+        "state": "a",
+        "formErrors": {
+          "confirm": {
+            "code": "rule",
+            "message": "Passwords don't match"
+          }
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "SUBMIT",
+        "data": {
+          "password": "longenough",
+          "confirm": "longenough"
+        }
+      },
+      "expect": {
+        "state": "done",
+        "formErrors": {}
+      }
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "name": "a rule must name a field of the form",
+  "spec": [
+    "3.10"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "form": {
+          "fields": {
+            "f": {
+              "type": "string"
+            }
+          },
+          "rules": [
+            {
+              "check": {
+                "==": [
+                  1,
+                  1
+                ]
+              },
+              "field": "nope",
+              "message": "x"
+            }
+          ]
+        },
+        "on": {
+          "SUBMIT": "done"
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "expectIssues": [
+    {
+      "code": "invalid_value",
+      "path": "/states/a/form/rules/0/field"
+    }
+  ]
+}

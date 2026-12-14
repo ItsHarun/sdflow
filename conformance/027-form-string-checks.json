@@ -1,0 +1,105 @@
+{
+  "name": "minLength and maxLength count code points; pattern is not anchored",
+  "spec": [
+    "3.10"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "form": {
+          "fields": {
+            "code": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 3
+            },
+            "emoji": {
+              "type": "string",
+              "maxLength": 1
+            },
+            "pair": {
+              "type": "string",
+              "minLength": 2
+            },
+            "zip": {
+              "type": "string",
+              "pattern": "[0-9]{5}",
+              "maxLength": 10
+            }
+          }
+        },
+        "on": {
+          "SUBMIT": "done"
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "SUBMIT",
+        "data": {
+          "code": "a",
+          "emoji": "😀😀",
+          "pair": "😀",
+          "zip": "abcde"
+        }
+      },
+      "expect": {
+        "state": "a",
+        "formErrors": {
+          "code": {
+            "code": "minLength"
+          },
+          "emoji": {
+            "code": "maxLength"
+          },
+          "pair": {
+            "code": "minLength"
+          },
+          "zip": {
+            "code": "pattern"
+          }
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "SUBMIT",
+        "data": {
+          "code": "abcd",
+          "emoji": "😀",
+          "zip": "zip 12345"
+        }
+      },
+      "expect": {
+        "state": "a",
+        "formErrors": {
+          "code": {
+            "code": "maxLength"
+          }
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "SUBMIT",
+        "data": {
+          "code": "abc",
+          "emoji": "😀",
+          "zip": "12345"
+        }
+      },
+      "expect": {
+        "state": "done"
+      }
+    }
+  ]
+}

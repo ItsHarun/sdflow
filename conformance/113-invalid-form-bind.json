@@ -1,0 +1,36 @@
+{
+  "name": "bind must be a context pointer",
+  "spec": [
+    "3.10"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "form": {
+          "fields": {
+            "f": {
+              "type": "string",
+              "bind": "name"
+            }
+          }
+        },
+        "on": {
+          "SUBMIT": "done"
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "expectIssues": [
+    {
+      "code": "invalid_pointer",
+      "path": "/states/a/form/fields/f/bind"
+    }
+  ]
+}

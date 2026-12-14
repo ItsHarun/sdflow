@@ -1,0 +1,65 @@
+{
+  "name": "guards see the saved values, so no assign is needed",
+  "spec": [
+    "3.10"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "form": {
+          "fields": {
+            "age": {
+              "type": "integer",
+              "required": true,
+              "bind": "/age"
+            }
+          }
+        },
+        "on": {
+          "SUBMIT": [
+            {
+              "target": "minor",
+              "guard": {
+                "<": [
+                  {
+                    "var": "context.age"
+                  },
+                  18
+                ]
+              }
+            },
+            {
+              "target": "adult"
+            }
+          ]
+        }
+      },
+      "minor": {
+        "type": "final"
+      },
+      "adult": {
+        "type": "final"
+      }
+    }
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "SUBMIT",
+        "data": {
+          "age": 17
+        }
+      },
+      "expect": {
+        "state": "minor",
+        "context": {
+          "age": 17
+        }
+      }
+    }
+  ]
+}

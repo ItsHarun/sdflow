@@ -1,0 +1,36 @@
+{
+  "name": "a field keyword sdflow does not know is rejected",
+  "spec": [
+    "3.10"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "form": {
+          "fields": {
+            "f": {
+              "type": "string",
+              "format": "email"
+            }
+          }
+        },
+        "on": {
+          "SUBMIT": "done"
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "expectIssues": [
+    {
+      "code": "unknown_field",
+      "path": "/states/a/form/fields/f/format"
+    }
+  ]
+}

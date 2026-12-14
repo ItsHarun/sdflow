@@ -81,6 +81,17 @@ final class FlowDefinition {
   JsonMap metaOf(String state) =>
       _states[state]?.meta ??
       (throw ArgumentError.value(state, 'state', 'is not a state of "$id"'));
+
+  /// The `form` of [state] (SPEC §3.10), or null if it has none.
+  ///
+  /// Throws [ArgumentError] if [state] is not a state of this definition.
+  FlowForm? formOf(String state) {
+    final node = _states[state];
+    if (node == null) {
+      throw ArgumentError.value(state, 'state', 'is not a state of "$id"');
+    }
+    return node.form;
+  }
 }
 
 enum _RefKind { guard, action, service }
@@ -155,6 +166,7 @@ final class _State {
     required this.entry,
     required this.exit,
     required this.invoke,
+    required this.form,
     required this.meta,
     required this.output,
     required this.recordHistory,
@@ -168,6 +180,7 @@ final class _State {
   final List<_Ref> entry;
   final List<_Ref> exit;
   final _Invoke? invoke;
+  final FlowForm? form;
   final JsonMap meta;
   final JsonPointer? output;
   final bool recordHistory;
@@ -280,6 +293,7 @@ final class _Parser {
       'entry',
       'exit',
       'invoke',
+      'form',
       'meta',
       'output',
     });
@@ -295,6 +309,9 @@ final class _Parser {
             raw.containsKey('invoke'))) {
       _add('final_has_transitions', path,
           'final states cannot have on, always or invoke');
+    }
+    if (isFinal && raw.containsKey('form')) {
+      _add('invalid_value', '$path/form', 'final states cannot have a form');
     }
 
     var meta = const <String, Object?>{};
@@ -354,6 +371,9 @@ final class _Parser {
       exit: _refs(raw['exit'], '$path/exit'),
       invoke: raw.containsKey('invoke')
           ? _invoke(raw['invoke'], '$path/invoke', key)
+          : null,
+      form: raw.containsKey('form') && !isFinal
+          ? _FormParser(_add).parse(raw['form'], '$path/form')
           : null,
       meta: meta,
       output: output,
@@ -609,6 +629,10 @@ final class _Parser {
         if (!seen.contains(key))
           FlowIssue('unreachable_state', '/states/${_esc(key)}',
               'not reachable from "$initial"'),
+      for (final s in states.values)
+        if (s.form case final form? when !s.on.containsKey(form.event))
+          FlowIssue('unhandled_form_event', '/states/${_esc(s.key)}/form',
+              '"${form.event}" has no transition in "${s.key}"'),
       if (!states.values.any((s) => s.isFinal))
         const FlowIssue(
             'no_final_state', '/states', 'the flow has no final state'),

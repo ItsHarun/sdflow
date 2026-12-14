@@ -28,6 +28,14 @@ must_fail = {
     "too many arguments": {">": [1, 2, 3]},
 }
 
+# Form fields the schema must reject (the engine reports these at load).
+must_fail_fields = {
+    "unknown keyword": {"type": "string", "format": "email"},
+    "keyword for another type": {"type": "integer", "maxLength": 3},
+    "pattern without maxLength": {"type": "string", "pattern": "^[0-9]+$"},
+    "unknown type": {"type": "date"},
+}
+
 failures = 0
 for name, definition in definitions:
     for error in validator.iter_errors(definition):
@@ -41,6 +49,13 @@ for label, guard in must_fail.items():
         failures += 1
         print(f"schema accepted an invalid guard: {label}")
 
-print(f"{len(definitions)} definitions and {len(must_fail)} invalid guards checked, "
-      f"{failures} failures")
+for label, field in must_fail_fields.items():
+    flow = {"sdflow": 1, "id": "t", "version": "1", "initial": "a",
+            "states": {"a": {"form": {"fields": {"f": field}}, "on": {"SUBMIT": "a"}}}}
+    if validator.is_valid(flow):
+        failures += 1
+        print(f"schema accepted an invalid field: {label}")
+
+print(f"{len(definitions)} definitions, {len(must_fail)} invalid guards and "
+      f"{len(must_fail_fields)} invalid fields checked, {failures} failures")
 sys.exit(1 if failures else 0)

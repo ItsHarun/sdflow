@@ -1,0 +1,36 @@
+{
+  "name": "a keyword for another type is rejected",
+  "spec": [
+    "3.10"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "form": {
+          "fields": {
+            "f": {
+              "type": "integer",
+              "maxLength": 3
+            }
+          }
+        },
+        "on": {
+          "SUBMIT": "done"
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "expectIssues": [
+    {
+      "code": "invalid_value",
+      "path": "/states/a/form/fields/f/maxLength"
+    }
+  ]
+}

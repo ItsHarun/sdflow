@@ -1,0 +1,76 @@
+{
+  "name": "enum lists allowed values; const demands one value",
+  "spec": [
+    "3.10"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "form": {
+          "fields": {
+            "plan": {
+              "type": "string",
+              "enum": [
+                "free",
+                "pro"
+              ]
+            },
+            "terms": {
+              "type": "boolean",
+              "required": true,
+              "const": true,
+              "messages": {
+                "const": "Accept the terms"
+              }
+            }
+          }
+        },
+        "on": {
+          "SUBMIT": "done"
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "SUBMIT",
+        "data": {
+          "plan": "gold",
+          "terms": false
+        }
+      },
+      "expect": {
+        "state": "a",
+        "formErrors": {
+          "plan": {
+            "code": "enum"
+          },
+          "terms": {
+            "code": "const",
+            "message": "Accept the terms"
+          }
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "SUBMIT",
+        "data": {
+          "plan": "pro",
+          "terms": true
+        }
+      },
+      "expect": {
+        "state": "done"
+      }
+    }
+  ]
+}

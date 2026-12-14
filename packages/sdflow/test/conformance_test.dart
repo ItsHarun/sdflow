@@ -77,6 +77,9 @@ void _check(
     'output': () => snapshot.output,
     'history': () => snapshot.history,
     'canGoBack': () => engine.canGoBack,
+    'formErrors': () => {
+          for (final e in snapshot.formErrors.entries) e.key: e.value.toJson(),
+        },
     'actionsCalled': () => recorder.actions,
     'servicesCalled': () => recorder.services,
   };
