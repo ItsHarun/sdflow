@@ -32,6 +32,11 @@ what you expected.
 
 ## Releasing (maintainers)
 
-Bump `version` in the package's `pubspec.yaml`, add a CHANGELOG entry, merge, then push
-a tag named `sdflow-v<version>` or `sdflow_flutter-v<version>`. The publish workflow
-uploads it to pub.dev.
+Bump `version` in the package's `pubspec.yaml` and add a `## <version>` CHANGELOG entry
+in the same change. When CI passes on `main`, the release workflow tags it
+(`sdflow-v<version>`, `sdflow_flutter-v<version>`), creates a GitHub release from the
+CHANGELOG entry, and the publish workflow uploads it to pub.dev. Versions already on
+pub.dev are skipped, so ordinary pushes release nothing.
+
+`sdflow_flutter` pins `sdflow: ^0.<minor>.0`, so a new 0.x minor bumps both packages
+together; `sdflow` is published first.

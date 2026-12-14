@@ -1,0 +1,61 @@
+name: release
+# After CI passes on main, tag every package whose pubspec version is not yet on
+# pub.dev, create a GitHub release from its CHANGELOG entry, and publish it.
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: write # push tags, create releases
+  actions: write # dispatch publish.yaml
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+      - name: Tag, release and publish new versions
+        run: |
+          set -euo pipefail
+          # Order matters: sdflow_flutter depends on the sdflow version beside it.
+          for pkg in sdflow sdflow_flutter; do
+            version=$(sed -n 's/^version: *//p' "packages/$pkg/pubspec.yaml")
+            tag="$pkg-v$version"
+            if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+              echo "$tag already tagged"; continue
+            fi
+            if curl -sf "https://pub.dev/api/packages/$pkg/versions/$version" >/dev/null; then
+              echo "$pkg $version already on pub.dev"; continue
+            fi
+            notes=$(awk -v h="## $version" '$0 == h { f = 1; next } /^## / { f = 0 } f' "packages/$pkg/CHANGELOG.md")
+            if [ -z "$notes" ]; then
+              echo "::error::packages/$pkg/CHANGELOG.md has no '## $version' entry"; exit 1
+            fi
+            git tag "$tag" "$SHA"
+            git push origin "$tag"
+            gh release create "$tag" --verify-tag --title "$pkg $version" --notes "$notes"
+            # A tag pushed with GITHUB_TOKEN starts no workflow, so dispatch publish
+            # on the tag; pub.dev accepts workflow_dispatch runs on a tag ref.
+            gh workflow run publish.yaml --ref "$tag"
+            run=""
+            for _ in $(seq 30); do
+              run=$(gh run list --workflow publish.yaml --branch "$tag" --event workflow_dispatch --json databaseId -q '.[0].databaseId // empty')
+              [ -n "$run" ] && break
+              sleep 5
+            done
+            [ -n "$run" ] || { echo "::error::publish run for $tag did not start"; exit 1; }
+            gh run watch "$run" --exit-status --interval 15
+          done
