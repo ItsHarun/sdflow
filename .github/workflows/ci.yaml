@@ -28,6 +28,8 @@ jobs:
         working-directory: packages/sdflow
       - run: flutter test
         working-directory: packages/sdflow_flutter
+      - run: flutter test
+        working-directory: demo
 
   schema:
     runs-on: ubuntu-latest

@@ -520,7 +520,8 @@ sdflow/                       (repo root, pub workspace)
 │  ├─ lib/src/                (definition, engine, registry, snapshot, json)
 │  ├─ test/                   (unit tests + conformance runner)
 │  └─ example/main.dart       (signup flow from §3.1, console)
-└─ packages/sdflow_flutter/   (Flutter binding, §11; depends on flutter/widgets.dart only)
+├─ packages/sdflow_flutter/   (Flutter binding, §11; depends on flutter/widgets.dart only)
+└─ demo/                     (web playground, not published; deployed to GitHub Pages)
 ```
 
 Runtime dependencies of `sdflow`: **none**. Dev: `test`, `lints`.
