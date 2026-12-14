@@ -46,7 +46,9 @@ engine.send(const FlowEvent('RATE', data: {'stars': 2}));
 print(engine.snapshot.state); // why
 ```
 
-Render each step from `engine.snapshot.meta?['view']`, and rebuild on `engine.changes`.
+In Flutter, [`sdflow_flutter`](https://github.com/ItsHarun/sdflow/tree/main/packages/sdflow_flutter)
+renders each step from a view registry and keeps back navigation in sync. Elsewhere,
+render from `definition.metaOf(engine.snapshot.state!)` and rebuild on `engine.changes`.
 
 ## What you get in 0.1
 
@@ -58,10 +60,9 @@ Render each step from `engine.snapshot.meta?['view']`, and rebuild on `engine.ch
 - Validation that reports **every** problem with a JSON Pointer path and a stable code
 - A [language-neutral conformance suite](https://github.com/ItsHarun/sdflow/tree/main/conformance)
 
-See [`example/main.dart`](example/main.dart) for a full signup flow.
+See [the example](https://github.com/ItsHarun/sdflow/blob/main/packages/sdflow/example/main.dart) for a full signup flow.
 
 ## What sdflow is not
 
 - Not a widget renderer. Pair it with your own widgets, Stac, or genui/A2UI.
-  A Flutter binding (`sdflow_flutter`) is planned for 0.2.
 - Not a scripting runtime. Servers cannot ship code to the app.

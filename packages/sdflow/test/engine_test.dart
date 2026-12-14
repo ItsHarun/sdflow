@@ -332,6 +332,19 @@ void main() {
       );
     });
 
+    test("metaOf returns a state's meta and rejects unknown states", () {
+      final definition = FlowDefinition.parse(_flow({
+        'a': {
+          'meta': {'view': 'intro'},
+          'on': {'NEXT': 'b'},
+        },
+        'b': {'type': 'final'},
+      }));
+      expect(definition.metaOf('a'), {'view': 'intro'});
+      expect(definition.metaOf('b'), isEmpty);
+      expect(() => definition.metaOf('zzz'), throwsArgumentError);
+    });
+
     test('warns about unreachable states and a missing final state', () {
       final definition = FlowDefinition.parse(_flow({
         'a': {

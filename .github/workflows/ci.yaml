@@ -9,14 +9,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sdk: [3.6.0, stable, beta]
+        include:
+          - channel: stable
+            version: 3.27.0 # lowest supported: Dart 3.6
+          - channel: stable
+          - channel: beta
+    name: test (${{ matrix.version || matrix.channel }})
     steps:
       - uses: actions/checkout@v4
-      - uses: dart-lang/setup-dart@v1
+      - uses: subosito/flutter-action@v2
         with:
-          sdk: ${{ matrix.sdk }}
-      - run: dart pub get
+          channel: ${{ matrix.channel }}
+          flutter-version: ${{ matrix.version }}
+      - run: flutter pub get
       - run: dart format --output=none --set-exit-if-changed .
-      - run: dart analyze --fatal-infos
+      - run: flutter analyze --fatal-infos
       - run: dart test
         working-directory: packages/sdflow
+      - run: flutter test
+        working-directory: packages/sdflow_flutter

@@ -515,3 +515,63 @@ Runtime dependencies: **none**. Dev: `test`, `lints`.
 ## 11. Before any code: ownership
 
 Build this on a personal GitHub account, personal hardware and personal time. Do not use any employer code, payloads or naming. Confirm your employment agreement's IP clause, and get written clearance if it is ambiguous.
+
+---
+
+## 12. Flutter binding — `sdflow_flutter` (milestone 0.2)
+
+A separate package. It holds no flow logic: it renders whatever the engine's snapshot
+says, and turns user navigation into engine events.
+
+### 12.1 API
+
+```dart
+typedef FlowViewBuilder = Widget Function(BuildContext context, FlowStep step);
+
+FlowNavigator(
+  engine: engine,                 // started by the caller; not disposed by the widget
+  views: {'phone_entry': (context, step) => PhoneScreen(step), ...},
+  fallback: (context, step) => ..., // optional: state with no view, or an unknown view
+  pageBuilder: (config) => CupertinoPage(key: config.key, name: config.name,
+      canPop: config.canPop, child: config.child), // optional, default MaterialPage
+  onDone: (output) => ...,        // called once when status becomes done
+  onError: (error) => ...,        // called once when status becomes error
+)
+
+final class FlowStep {            // what a view sees; also FlowStep.of(context)
+  FlowEngine get engine;
+  String get state;               // the state this page renders
+  FlowSnapshot get snapshot;      // the latest snapshot
+  bool get isCurrent;
+  JsonMap get context;
+  JsonMap get meta;               // this state's meta (not the current state's)
+  bool get canGoBack;
+  void send(String type, [JsonMap data = const {}]);
+  void back();
+}
+```
+
+Core addition: `FlowDefinition.metaOf(String state)` returns a state's `meta`.
+
+### 12.2 Rendering rules (normative)
+
+1. **Pages = `[...snapshot.history, snapshot.state]`.** One `Page` per state, keyed by
+   the state key, so Flutter keeps widget state for steps still on the stack and animates
+   pushes and pops.
+2. **View lookup:** `meta.view` → `views[view]`. If the state has no `view`, or the name
+   is not registered: `fallback`, else an `ErrorWidget` naming the state and view.
+3. **Back is owned by the engine.** The top page's `canPop` equals `engine.canGoBack`.
+   When the user pops it (iOS swipe, AppBar back, `Navigator.maybePop`, Android system
+   back), the widget calls `engine.back()` and rebuilds from the new snapshot. Pages are
+   never removed by the widget itself.
+4. **System back** reaches the flow's nested `Navigator` through `NavigatorPopHandler`.
+   With a single page, system back goes to the parent route (leaves the flow).
+   *Known limit:* an author-defined `on.BACK` on the first step is not reachable through
+   system back in 0.2.
+5. **Rebuilds:** the widget listens to `engine.changes`. Views read
+   `FlowStep.of(context)`, which updates on every snapshot.
+6. The widget never starts or disposes the engine. Building with an idle engine is a
+   programming error (assert).
+7. **Ending without a view:** when the flow is no longer active and its current state has
+   no `meta.view` (typical for `final` states), the last pages stay on screen, with back
+   disabled, until the host reacts to `onDone` / `onError`. No error page is shown.

@@ -74,6 +74,13 @@ final class FlowDefinition {
 
   /// Keys of every state, in definition order.
   Iterable<String> get stateKeys => _states.keys;
+
+  /// The `meta` of [state] (read-only), for renderers.
+  ///
+  /// Throws [ArgumentError] if [state] is not a state of this definition.
+  JsonMap metaOf(String state) =>
+      _states[state]?.meta ??
+      (throw ArgumentError.value(state, 'state', 'is not a state of "$id"'));
 }
 
 enum _RefKind { guard, action, service }

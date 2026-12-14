@@ -1,3 +1,7 @@
+## 0.1.0-dev.2
+
+- Add `FlowDefinition.metaOf(state)` so renderers can read any state's `meta`.
+
 ## 0.1.0-dev.1
 
 - Engine: guarded transitions, eventless (`always`) transitions, entry/exit/transition
