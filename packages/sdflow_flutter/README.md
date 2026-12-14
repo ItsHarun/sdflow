@@ -13,6 +13,8 @@ swipe, AppBar back, Android system back) stays in sync with the flow.
 - Back is decided by the flow, not the widget tree. A step with `meta.back: false` cannot
   be swiped away.
 
+**[Try it in your browser](https://itsharun.github.io/sdflow/)**: edit a flow as JSON and watch it run live, with its state and event log.
+
 > **Status:** 0.2. Breaking changes may still come in 0.x minor versions.
 
 ## Usage

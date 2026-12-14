@@ -9,6 +9,8 @@ without shipping an app update for every change.
 [![sdflow_flutter on pub.dev](https://img.shields.io/pub/v/sdflow_flutter.svg?label=sdflow_flutter)](https://pub.dev/packages/sdflow_flutter)
 [![License: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](LICENSE)
 
+**[Try it in your browser](https://itsharun.github.io/sdflow/)**: edit a flow as JSON and watch it run live, with its state and event log.
+
 Most server-driven UI work stops at "which widget goes here". sdflow handles the part
 in between: **which step comes next**. Your server decides the steps, how they connect
 and when the user may go back. Your app decides how each step looks and what each named

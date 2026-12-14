@@ -12,6 +12,8 @@ defined as JSON, with a pure Dart engine that has no dependencies.
 - The format follows XState's JSON shape. Guards, actions and services are referenced
   **by name**, so a server can never send code to the app.
 
+**[Try it in your browser](https://itsharun.github.io/sdflow/)**: edit a flow as JSON and watch it run live, with its state and event log.
+
 > **Status:** 0.2. Breaking changes may still come in 0.x minor versions.
 > Specification: [SPEC.md](https://github.com/ItsHarun/sdflow/blob/main/SPEC.md).
 
