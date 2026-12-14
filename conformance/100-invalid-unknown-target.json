@@ -1,0 +1,27 @@
+{
+  "name": "transition to a missing state is rejected at parse",
+  "spec": [
+    "6"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "on": {
+          "NEXT": {
+            "target": "nowhere"
+          }
+        }
+      }
+    }
+  },
+  "expectIssues": [
+    {
+      "code": "unknown_target",
+      "path": "/states/a/on/NEXT/target"
+    }
+  ]
+}

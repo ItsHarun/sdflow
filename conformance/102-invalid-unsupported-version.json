@@ -1,0 +1,24 @@
+{
+  "name": "unknown format version is rejected",
+  "spec": [
+    "3.2",
+    "6"
+  ],
+  "definition": {
+    "sdflow": 2,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "type": "final"
+      }
+    }
+  },
+  "expectIssues": [
+    {
+      "code": "unsupported_version",
+      "path": "/sdflow"
+    }
+  ]
+}

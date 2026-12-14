@@ -1,0 +1,60 @@
+{
+  "name": "exit, then transition actions, then entry",
+  "spec": [
+    "5.2",
+    "5.3"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "exit": [
+          "exitA"
+        ],
+        "on": {
+          "NEXT": {
+            "target": "b",
+            "actions": [
+              "onNext"
+            ]
+          }
+        }
+      },
+      "b": {
+        "entry": [
+          "enterB"
+        ],
+        "on": {
+          "DONE": "c"
+        }
+      },
+      "c": {
+        "type": "final"
+      }
+    }
+  },
+  "registry": {
+    "actions": [
+      "exitA",
+      "onNext",
+      "enterB"
+    ]
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "NEXT"
+      },
+      "expect": {
+        "actionsCalled": [
+          "exitA",
+          "onNext",
+          "enterB"
+        ]
+      }
+    }
+  ]
+}

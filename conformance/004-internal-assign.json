@@ -1,0 +1,71 @@
+{
+  "name": "internal transitions change context without history",
+  "spec": [
+    "3.4",
+    "3.6"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "context": {
+      "count": 0
+    },
+    "states": {
+      "a": {
+        "on": {
+          "ADD": {
+            "actions": [
+              {
+                "type": "increment",
+                "params": {
+                  "path": "/count"
+                }
+              }
+            ]
+          },
+          "SET": {
+            "actions": [
+              {
+                "type": "assign",
+                "params": {
+                  "path": "/name",
+                  "from": "/event/data/name"
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "ADD"
+      }
+    },
+    {
+      "send": {
+        "type": "ADD"
+      }
+    },
+    {
+      "send": {
+        "type": "SET",
+        "data": {
+          "name": "Ada"
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "count": 2,
+          "name": "Ada"
+        },
+        "history": []
+      }
+    }
+  ]
+}

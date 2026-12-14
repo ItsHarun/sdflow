@@ -1,0 +1,39 @@
+{
+  "name": "events after done are ignored",
+  "spec": [
+    "5.3",
+    "5.7"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "on": {
+          "NEXT": "b"
+        }
+      },
+      "b": {
+        "type": "final"
+      }
+    }
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "NEXT"
+      }
+    },
+    {
+      "send": {
+        "type": "NEXT"
+      },
+      "expect": {
+        "state": "b",
+        "status": "done"
+      }
+    }
+  ]
+}

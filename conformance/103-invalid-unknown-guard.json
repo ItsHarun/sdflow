@@ -1,0 +1,33 @@
+{
+  "name": "guards must be registered when the engine is built",
+  "spec": [
+    "4.3",
+    "6"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "on": {
+          "NEXT": {
+            "target": "b",
+            "guard": "isVip"
+          }
+        }
+      },
+      "b": {
+        "type": "final"
+      }
+    }
+  },
+  "registry": {},
+  "expectIssues": [
+    {
+      "code": "unknown_guard",
+      "path": "/states/a/on/NEXT/guard"
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "name": "service failure without onError puts the flow in error",
+  "spec": [
+    "5.5",
+    "5.7"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "loading",
+    "states": {
+      "loading": {
+        "invoke": {
+          "src": "fetchUser",
+          "onDone": "ready"
+        }
+      },
+      "ready": {
+        "type": "final"
+      }
+    }
+  },
+  "registry": {
+    "services": {
+      "fetchUser": {
+        "reject": {
+          "code": "network"
+        }
+      }
+    }
+  },
+  "steps": [
+    {
+      "expect": {
+        "state": "loading",
+        "status": "error"
+      }
+    }
+  ]
+}

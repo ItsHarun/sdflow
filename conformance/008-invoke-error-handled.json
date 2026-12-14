@@ -1,0 +1,59 @@
+{
+  "name": "onError receives a structured error",
+  "spec": [
+    "3.7",
+    "5.5"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "loading",
+    "states": {
+      "loading": {
+        "invoke": {
+          "src": "fetchUser",
+          "onDone": "ready",
+          "onError": {
+            "target": "failed",
+            "actions": [
+              {
+                "type": "assign",
+                "params": {
+                  "path": "/err",
+                  "from": "/event/error/code"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "ready": {
+        "type": "final"
+      },
+      "failed": {
+        "type": "final"
+      }
+    }
+  },
+  "registry": {
+    "services": {
+      "fetchUser": {
+        "reject": {
+          "code": "network"
+        }
+      }
+    }
+  },
+  "steps": [
+    {
+      "expect": {
+        "state": "failed",
+        "status": "done",
+        "context": {
+          "err": "network"
+        }
+      }
+    }
+  ]
+}

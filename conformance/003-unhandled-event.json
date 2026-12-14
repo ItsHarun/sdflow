@@ -1,0 +1,34 @@
+{
+  "name": "unknown event leaves state and history unchanged",
+  "spec": [
+    "5.2"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "on": {
+          "NEXT": "b"
+        }
+      },
+      "b": {
+        "type": "final"
+      }
+    }
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "OTHER"
+      },
+      "expect": {
+        "state": "a",
+        "status": "active",
+        "history": []
+      }
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "name": "first passing guard wins, in declared order",
+  "spec": [
+    "5.2"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "on": {
+          "NEXT": [
+            {
+              "target": "b",
+              "guard": "isVip"
+            },
+            {
+              "target": "c"
+            }
+          ]
+        }
+      },
+      "b": {
+        "type": "final"
+      },
+      "c": {
+        "type": "final"
+      }
+    }
+  },
+  "registry": {
+    "guards": {
+      "isVip": false
+    }
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "NEXT"
+      },
+      "expect": {
+        "state": "c"
+      }
+    }
+  ]
+}

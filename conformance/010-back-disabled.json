@@ -1,0 +1,50 @@
+{
+  "name": "meta.back false blocks BACK",
+  "spec": [
+    "5.6"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "on": {
+          "NEXT": "b"
+        }
+      },
+      "b": {
+        "meta": {
+          "back": false
+        },
+        "on": {
+          "DONE": "c"
+        }
+      },
+      "c": {
+        "type": "final"
+      }
+    }
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "NEXT"
+      },
+      "expect": {
+        "state": "b",
+        "canGoBack": false
+      }
+    },
+    {
+      "back": true,
+      "expect": {
+        "state": "b",
+        "history": [
+          "a"
+        ]
+      }
+    }
+  ]
+}

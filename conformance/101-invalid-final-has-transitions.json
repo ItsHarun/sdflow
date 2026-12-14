@@ -1,0 +1,32 @@
+{
+  "name": "final states cannot have transitions",
+  "spec": [
+    "3.3",
+    "6"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "on": {
+          "NEXT": "b"
+        }
+      },
+      "b": {
+        "type": "final",
+        "on": {
+          "AGAIN": "a"
+        }
+      }
+    }
+  },
+  "expectIssues": [
+    {
+      "code": "final_has_transitions",
+      "path": "/states/b"
+    }
+  ]
+}

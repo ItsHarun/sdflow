@@ -1,0 +1,76 @@
+{
+  "name": "invoke resolves input on entry and feeds output to onDone",
+  "spec": [
+    "3.7",
+    "5.5"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "loading",
+    "context": {
+      "id": 7
+    },
+    "states": {
+      "loading": {
+        "invoke": {
+          "src": "fetchUser",
+          "input": {
+            "id": "/context/id"
+          },
+          "onDone": {
+            "target": "ready",
+            "actions": [
+              {
+                "type": "assign",
+                "params": {
+                  "path": "/user",
+                  "from": "/event/output"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "ready": {
+        "type": "final",
+        "output": "/context/user"
+      }
+    }
+  },
+  "registry": {
+    "services": {
+      "fetchUser": {
+        "resolve": {
+          "name": "Ada"
+        }
+      }
+    }
+  },
+  "steps": [
+    {
+      "expect": {
+        "state": "ready",
+        "status": "done",
+        "output": {
+          "name": "Ada"
+        },
+        "context": {
+          "id": 7,
+          "user": {
+            "name": "Ada"
+          }
+        },
+        "servicesCalled": [
+          {
+            "src": "fetchUser",
+            "input": {
+              "id": 7
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
