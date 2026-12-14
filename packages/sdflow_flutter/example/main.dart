@@ -1,5 +1,6 @@
 // A three-step onboarding flow. In a real app the JSON comes from your server;
 // the app only registers views (by `meta.view`) and named guards/services.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:sdflow_flutter/sdflow_flutter.dart';
 

@@ -1,5 +1,9 @@
 import 'dart:async';
 
+// ponytail: Flutter 3.48+ deprecates material.dart for package:material_ui,
+// which needs Flutter >=3.47. Switch when material.dart is removed or the
+// floor passes 3.47; until then this keeps Flutter 3.27 supported.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:sdflow/sdflow.dart';
 
