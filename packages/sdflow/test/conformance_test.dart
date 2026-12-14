@@ -1,0 +1,168 @@
+import 'package:sdflow/sdflow.dart';
+import 'package:test/test.dart';
+
+import 'support/fixtures.dart';
+
+/// Runs every conformance fixture against the engine (conformance/README.md).
+void main() {
+  for (final file in fixtureFiles()) {
+    final fixture = readFixture(file);
+    test('${file.uri.pathSegments.last}: ${fixture['name']}',
+        () => _run(fixture));
+  }
+}
+
+Future<void> _run(JsonMap fixture) async {
+  final definitionJson = fixture['definition'] as JsonMap;
+  final recorder = _Recorder();
+  final registry = switch (fixture['registry']) {
+    final JsonMap stubs => recorder.fromStubs(stubs),
+    _ => recorder.permissive(definitionJson),
+  };
+
+  if (fixture['expectIssues'] case final List<Object?> expected) {
+    final issues = _issuesOf(() =>
+        FlowEngine(FlowDefinition.parse(definitionJson), registry: registry));
+    for (final e in expected.cast<JsonMap>()) {
+      expect(
+        issues,
+        anyElement(predicate<FlowIssue>(
+            (i) => i.code == e['code'] && i.path == e['path'])),
+        reason: 'expected ${e['code']} at ${e['path']}, got $issues',
+      );
+    }
+    return;
+  }
+
+  final engine =
+      FlowEngine(FlowDefinition.parse(definitionJson), registry: registry);
+  final start = fixture['start'] as JsonMap? ?? const {};
+  engine.start(input: start['input'] as JsonMap? ?? const {});
+  await engine.settled;
+
+  final steps = (fixture['steps'] as List<Object?>).cast<JsonMap>();
+  for (var i = 0; i < steps.length; i++) {
+    final step = steps[i];
+    if (step['send'] case final JsonMap send) {
+      engine.send(FlowEvent(send['type'] as String,
+          data: send['data'] as JsonMap? ?? const {}));
+      await engine.settled;
+    }
+    if (step['back'] == true) {
+      engine.back();
+      await engine.settled;
+    }
+    _check(engine, recorder, step['expect'] as JsonMap? ?? const {}, 'step $i');
+    recorder.clear();
+  }
+}
+
+List<FlowIssue> _issuesOf(void Function() build) {
+  try {
+    build();
+  } on FlowDefinitionException catch (e) {
+    return e.issues;
+  }
+  fail('expected a FlowDefinitionException');
+}
+
+void _check(
+    FlowEngine engine, _Recorder recorder, JsonMap expected, String reason) {
+  final snapshot = engine.snapshot;
+  final actual = <String, Object? Function()>{
+    'state': () => snapshot.state,
+    'status': () => snapshot.status.name,
+    'errorCode': () => snapshot.error?.code,
+    'context': () => snapshot.context,
+    'output': () => snapshot.output,
+    'history': () => snapshot.history,
+    'canGoBack': () => engine.canGoBack,
+    'actionsCalled': () => recorder.actions,
+    'servicesCalled': () => recorder.services,
+  };
+  for (final e in expected.entries) {
+    expect(actual[e.key]!(), equals(e.value), reason: '$reason: ${e.key}');
+  }
+}
+
+/// Builds registries from fixture stubs and records what was called.
+final class _Recorder {
+  final actions = <String>[];
+  final services = <JsonMap>[];
+
+  void clear() {
+    actions.clear();
+    services.clear();
+  }
+
+  FlowRegistry fromStubs(JsonMap stubs) => FlowRegistry(
+        guards: {
+          for (final e in (stubs['guards'] as JsonMap? ?? const {}).entries)
+            e.key: (_) => e.value! as bool,
+        },
+        actions: {
+          for (final name in (stubs['actions'] as List<Object?>? ?? const [])
+              .cast<String>())
+            name: _action(name),
+        },
+        services: {
+          for (final e in (stubs['services'] as JsonMap? ?? const {}).entries)
+            e.key: _service(e.key, e.value! as JsonMap),
+        },
+      );
+
+  /// Registers every name the definition references: guards pass, services
+  /// resolve null.
+  FlowRegistry permissive(JsonMap definition) {
+    final guards = <String>{}, actions = <String>{}, services = <String>{};
+    void walk(Object? node) {
+      if (node is List<Object?>) {
+        node.forEach(walk);
+      } else if (node is JsonMap) {
+        for (final e in node.entries) {
+          switch (e.key) {
+            case 'meta' || 'params' || 'context':
+              continue;
+            case 'guard':
+              guards.addAll(_names(e.value));
+            case 'actions' || 'entry' || 'exit':
+              actions.addAll(_names(e.value));
+            case 'src':
+              services.addAll(_names(e.value));
+            default:
+              walk(e.value);
+          }
+        }
+      }
+    }
+
+    walk(definition['states']);
+    return FlowRegistry(
+      guards: {for (final n in guards) n: (_) => true},
+      actions: {
+        for (final n in actions)
+          if (!const {'assign', 'unset', 'increment'}.contains(n))
+            n: _action(n),
+      },
+      services: {for (final n in services) n: _service(n, const {})},
+    );
+  }
+
+  FlowAction _action(String name) => (_) => actions.add(name);
+
+  FlowService _service(String name, JsonMap stub) => (args) async {
+        services.add({'src': name, 'input': args.input});
+        if (stub['reject'] case final JsonMap r) {
+          throw FlowServiceException(
+              r['code']! as String, r['message'] as String? ?? 'rejected');
+        }
+        return stub['resolve'];
+      };
+
+  static Iterable<String> _names(Object? node) => switch (node) {
+        final String s => [s],
+        final JsonMap m => [m['type']! as String],
+        final List<Object?> l => l.expand(_names),
+        _ => const [],
+      };
+}

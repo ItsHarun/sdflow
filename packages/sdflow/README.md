@@ -1,17 +1,67 @@
 # sdflow
 
 Run **server-driven, multi-step user workflows** (onboarding, KYC, checkout, surveys)
-defined as JSON, with a pure Dart engine.
+defined as JSON, with a pure Dart engine that has no dependencies.
 
 - The server decides *which steps exist and how they connect*.
 - The app decides *how each step looks and what each named action does*.
-- The definition format follows XState's JSON shape. Guards, actions and services are
-  referenced by name, never sent as code.
+- The format follows XState's JSON shape. Guards, actions and services are referenced
+  **by name**, so a server can never send code to the app.
 
-> **Status:** pre-release. The engine is not implemented yet. See
-> [SPEC.md](../../SPEC.md) for the v0.1 specification.
+> **Status:** `0.1.0-dev`, pre-release. The API may change before 0.1.0.
+> Specification: [SPEC.md](https://github.com/ItsHarun/sdflow/blob/main/SPEC.md).
+
+## Quick start
+
+```dart
+import 'package:sdflow/sdflow.dart';
+
+final definition = FlowDefinition.parse({
+  'sdflow': 1,
+  'id': 'survey',
+  'version': '1',
+  'initial': 'rating',
+  'states': {
+    'rating': {
+      'on': {
+        'RATE': [
+          {'target': 'why', 'guard': 'isLow'},
+          {'target': 'thanks'},
+        ],
+      },
+    },
+    'why': {'on': {'SEND': 'thanks'}},
+    'thanks': {'type': 'final'},
+  },
+});
+
+final engine = FlowEngine(
+  definition,
+  registry: FlowRegistry(guards: {
+    'isLow': (args) => (args.event.data['stars'] as int) < 3,
+  }),
+)..start();
+
+engine.send(const FlowEvent('RATE', data: {'stars': 2}));
+print(engine.snapshot.state); // why
+```
+
+Render each step from `engine.snapshot.meta?['view']`, and rebuild on `engine.changes`.
+
+## What you get in 0.1
+
+- Guarded transitions, decision states (`always`), entry/exit/transition actions
+- Async services (`invoke`) with `onDone` / `onError`, cancelled when the user leaves
+- BACK navigation with a history stack (`meta.history`, `meta.back`)
+- Context updates through built-ins only (`assign`, `unset`, `increment`) using JSON Pointer
+- Snapshots you can persist and resume with `FlowEngine.restore`
+- Validation that reports **every** problem with a JSON Pointer path and a stable code
+- A [language-neutral conformance suite](https://github.com/ItsHarun/sdflow/tree/main/conformance)
+
+See [`example/main.dart`](example/main.dart) for a full signup flow.
 
 ## What sdflow is not
 
-- Not a widget renderer. Pair it with your own widgets, Stac or genui/A2UI.
+- Not a widget renderer. Pair it with your own widgets, Stac, or genui/A2UI.
+  A Flutter binding (`sdflow_flutter`) is planned for 0.2.
 - Not a scripting runtime. Servers cannot ship code to the app.

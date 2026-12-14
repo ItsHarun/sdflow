@@ -1,29 +1,23 @@
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:test/test.dart';
 
+import 'support/fixtures.dart';
+
 /// Checks that every conformance fixture follows the format documented in
-/// `conformance/README.md`. The behavioural runner arrives with the engine.
+/// `conformance/README.md`, so a malformed fixture fails loudly instead of
+/// silently testing nothing.
 void main() {
-  final dir = Directory('../../conformance');
-  final files = dir
-      .listSync()
-      .whereType<File>()
-      .where((f) => f.path.endsWith('.json'))
-      .toList()
-    ..sort((a, b) => a.path.compareTo(b.path));
+  final files = fixtureFiles();
 
   test('suite is not empty', () => expect(files, isNotEmpty));
 
   test('fixture names are unique', () {
-    final names = files.map((f) => _read(f)['name']).toList();
+    final names = files.map((f) => readFixture(f)['name']).toList();
     expect(names.toSet().length, names.length);
   });
 
   for (final file in files) {
     test(file.uri.pathSegments.last, () {
-      final fixture = _read(file);
+      final fixture = readFixture(file);
       expect(fixture.keys, everyElement(isIn(_fixtureKeys)));
       expect(fixture['name'], isA<String>());
       expect(fixture['spec'], isA<List<Object?>>());
@@ -39,7 +33,7 @@ void main() {
         expect(s.keys, everyElement(isIn(_stepKeys)));
         expect(s.containsKey('send') && s.containsKey('back'), isFalse);
         final expectations = s['expect'] as Map<String, Object?>? ?? const {};
-        expect(expectations.keys, everyElement(isIn(_expectKeys)));
+        expect(expectations.keys, everyElement(isIn(expectKeys)));
       }
 
       for (final issue
@@ -62,16 +56,3 @@ const _fixtureKeys = {
   'expectIssues',
 };
 const _stepKeys = {'send', 'back', 'expect'};
-const _expectKeys = {
-  'state',
-  'status',
-  'context',
-  'output',
-  'history',
-  'canGoBack',
-  'actionsCalled',
-  'servicesCalled',
-};
-
-Map<String, Object?> _read(File file) =>
-    jsonDecode(file.readAsStringSync()) as Map<String, Object?>;

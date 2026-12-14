@@ -307,6 +307,8 @@ final class FlowEvent {
   const FlowEvent(this.type, {this.data = const {}});
   final String type;
   final JsonMap data;
+  final Object? output;         // set only on internal sdflow.done.* events
+  final FlowErrorInfo? error;   // set only on internal sdflow.error.* events
 }
 ```
 
@@ -400,8 +402,10 @@ For event `E` in state `S`:
 |---|---|---|
 | Malformed JSON shape, unknown target, bad pointer, bad names | `parse` | `FlowDefinitionException` |
 | Unknown guard/action/service name | `FlowEngine(...)` | `FlowDefinitionException` |
-| Guard throws | runtime | treated as `false`, `onError` |
-| Named action throws | runtime | remaining actions still run, `onError` |
+| Guard throws | runtime | treated as `false`, `onError` with code `guard_failed` |
+| Named action throws | runtime | remaining actions still run, `onError` with code `action_failed` |
+| Service returns a non-JSON value | runtime | handled as a service error with code `invalid_output` |
+| Service throws something other than `FlowServiceException` | runtime | service error with code `unknown` |
 | `assign`/`increment` type conflict (e.g. path through a string, increment a string) | runtime | status `error`, code `assign_conflict` |
 | Service fails without `onError` | runtime | status `error` |
 | `always` loop > 100 | runtime | status `error`, code `always_loop` |
@@ -418,6 +422,7 @@ Each rule has a stable `code`. That makes them part of the public contract and t
 | Code | Rule |
 |---|---|
 | `unsupported_version` | `sdflow` ≠ 1 |
+| `invalid_value` | Wrong JSON type, or a value outside the allowed set (e.g. `type: "middle"`) |
 | `missing_field` | A required key is absent |
 | `unknown_field` | Unknown key outside `meta` / `params` |
 | `invalid_name` | State, event or ref name fails its regex |

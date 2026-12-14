@@ -1,0 +1,32 @@
+{
+  "name": "endless eventless transitions stop the flow with always_loop",
+  "spec": [
+    "5.4",
+    "5.7"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "always": "b"
+      },
+      "b": {
+        "always": "a"
+      },
+      "c": {
+        "type": "final"
+      }
+    }
+  },
+  "steps": [
+    {
+      "expect": {
+        "status": "error",
+        "errorCode": "always_loop"
+      }
+    }
+  ]
+}

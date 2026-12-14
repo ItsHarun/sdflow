@@ -1,0 +1,46 @@
+{
+  "name": "start input deep-merges over the definition context",
+  "spec": [
+    "5.1"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "context": {
+      "user": {
+        "name": "x",
+        "tier": "basic"
+      },
+      "n": 1
+    },
+    "states": {
+      "a": {
+        "type": "final",
+        "output": "/context"
+      }
+    }
+  },
+  "start": {
+    "input": {
+      "user": {
+        "name": "Ada"
+      }
+    }
+  },
+  "steps": [
+    {
+      "expect": {
+        "status": "done",
+        "output": {
+          "user": {
+            "name": "Ada",
+            "tier": "basic"
+          },
+          "n": 1
+        }
+      }
+    }
+  ]
+}

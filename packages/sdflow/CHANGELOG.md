@@ -1,3 +1,7 @@
 ## 0.1.0-dev.1
 
-- Repository scaffold, specification draft and first conformance fixtures.
+- Engine: guarded transitions, eventless (`always`) transitions, entry/exit/transition
+  actions, built-in `assign`/`unset`/`increment`, invoked services with cancellation,
+  BACK with history and stack truncation, final output, snapshots and `restore`.
+- Definition parser that reports every issue with a JSON Pointer path and a stable code.
+- Language-neutral conformance suite (20 fixtures) and runner.

@@ -1,0 +1,72 @@
+{
+  "name": "entry actions and invoke input read the event that caused entry",
+  "spec": [
+    "3.8",
+    "5.3"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "on": {
+          "GO": "b"
+        }
+      },
+      "b": {
+        "entry": [
+          {
+            "type": "assign",
+            "params": {
+              "path": "/seen",
+              "from": "/event/data/x"
+            }
+          }
+        ],
+        "invoke": {
+          "src": "echo",
+          "input": {
+            "x": "/event/data/x"
+          },
+          "onDone": "c"
+        }
+      },
+      "c": {
+        "type": "final"
+      }
+    }
+  },
+  "registry": {
+    "services": {
+      "echo": {
+        "resolve": null
+      }
+    }
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "GO",
+        "data": {
+          "x": 42
+        }
+      },
+      "expect": {
+        "state": "c",
+        "context": {
+          "seen": 42
+        },
+        "servicesCalled": [
+          {
+            "src": "echo",
+            "input": {
+              "x": 42
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

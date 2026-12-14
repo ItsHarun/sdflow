@@ -46,6 +46,7 @@ All keys are optional and only listed keys are checked.
 | Key | Checks |
 |---|---|
 | `state`, `status` | `snapshot.state`, `snapshot.status` name |
+| `errorCode` | `snapshot.error.code` (null when there is no error) |
 | `context`, `output` | Deep JSON equality |
 | `history` | `snapshot.history`, in order |
 | `canGoBack` | `engine.canGoBack` |

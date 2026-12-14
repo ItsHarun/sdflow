@@ -1,0 +1,386 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:sdflow/sdflow.dart';
+import 'package:sdflow/src/json.dart';
+import 'package:test/test.dart';
+
+JsonMap _flow(JsonMap states, {String initial = 'a'}) => {
+      'sdflow': 1,
+      'id': 'test',
+      'version': '1',
+      'initial': initial,
+      'states': states,
+    };
+
+final _loadingFlow = FlowDefinition.parse(_flow({
+  'loading': {
+    'invoke': {'src': 'load', 'onDone': 'ready'},
+    'on': {'CANCEL': 'idle'},
+  },
+  'idle': {
+    'on': {'RETRY': 'loading'},
+  },
+  'ready': {'type': 'final'},
+}, initial: 'loading'));
+
+void main() {
+  group('services', () {
+    test('a result arriving after the state was left is discarded', () async {
+      final pending = Completer<Object?>();
+      late CancellationSignal signal;
+      final engine = FlowEngine(_loadingFlow,
+          registry: FlowRegistry(services: {
+            'load': (args) {
+              signal = args.signal;
+              return pending.future;
+            },
+          }))
+        ..start();
+
+      engine.send(const FlowEvent('CANCEL'));
+      expect(signal.isCancelled, isTrue);
+      pending.complete({'late': true});
+      await engine.settled;
+
+      expect(engine.snapshot.state, 'idle');
+    });
+
+    test('dispose cancels the running service and settles', () async {
+      late CancellationSignal signal;
+      final engine = FlowEngine(_loadingFlow,
+          registry: FlowRegistry(services: {
+            'load': (args) {
+              signal = args.signal;
+              return Completer<Object?>().future;
+            },
+          }))
+        ..start();
+
+      engine.dispose();
+
+      expect(signal.isCancelled, isTrue);
+      await expectLater(engine.settled, completes);
+      expect(() => engine.send(const FlowEvent('CANCEL')), throwsStateError);
+    });
+
+    test('a non-JSON result becomes an invalid_output error', () async {
+      final engine = FlowEngine(_loadingFlow,
+          registry:
+              FlowRegistry(services: {'load': (_) async => DateTime(2026)}))
+        ..start();
+      await engine.settled;
+
+      expect(engine.snapshot.status, FlowStatus.error);
+      expect(engine.snapshot.error?.code, 'invalid_output');
+    });
+
+    test('a synchronous throw is handled like a failed future', () async {
+      final engine = FlowEngine(_loadingFlow,
+          registry:
+              FlowRegistry(services: {'load': (_) => throw StateError('boom')}))
+        ..start();
+      await engine.settled;
+
+      expect(engine.snapshot.error?.code, 'unknown');
+    });
+  });
+
+  group('snapshots', () {
+    test('round-trip through JSON and resume, restarting the invoke', () async {
+      var calls = 0;
+      final hanging = FlowEngine(_loadingFlow,
+          registry: FlowRegistry(services: {
+            'load': (_) {
+              calls++;
+              return Completer<Object?>().future;
+            },
+          }))
+        ..start();
+      final saved =
+          jsonDecode(jsonEncode(hanging.snapshot.toJson())) as JsonMap;
+      hanging.dispose();
+
+      final resumed = FlowEngine.restore(
+        _loadingFlow,
+        FlowSnapshot.fromJson(saved),
+        registry: FlowRegistry(services: {
+          'load': (_) async {
+            calls++;
+            return null;
+          },
+        }),
+      );
+      await resumed.settled;
+
+      expect(calls, 2);
+      expect(resumed.snapshot.status, FlowStatus.done);
+    });
+
+    test('fromJson reports malformed input as FormatException', () {
+      final valid = {
+        'flowId': 'test',
+        'flowVersion': '1',
+        'status': 'active',
+        'state': 'a',
+        'context': <String, Object?>{},
+        'history': <Object?>[],
+      };
+      expect(FlowSnapshot.fromJson(valid).state, 'a');
+      for (final broken in [
+        {...valid, 'state': 7},
+        {
+          ...valid,
+          'history': [1],
+        },
+        {...valid, 'status': 'paused'},
+        {...valid}..remove('context'),
+      ]) {
+        expect(() => FlowSnapshot.fromJson(broken), throwsFormatException,
+            reason: '$broken');
+      }
+    });
+
+    test('restore rejects a snapshot from another version', () {
+      final other = FlowDefinition.parse({
+        ..._flow({
+          'a': {'type': 'final'},
+        }),
+        'version': '2',
+      });
+      final engine = FlowEngine(
+          FlowDefinition.parse(_flow({
+            'a': {'type': 'final'},
+          })),
+          registry: const FlowRegistry())
+        ..start();
+
+      expect(
+        () => FlowEngine.restore(other, engine.snapshot,
+            registry: const FlowRegistry()),
+        throwsA(isA<FlowRestoreException>()),
+      );
+    });
+
+    test('snapshots are immutable', () {
+      final engine = FlowEngine(
+          FlowDefinition.parse({
+            ..._flow({
+              'a': {'type': 'final'},
+            }),
+            'context': {
+              'list': [1],
+            },
+          }),
+          registry: const FlowRegistry())
+        ..start();
+
+      expect(() => (engine.snapshot.context['list']! as List).add(2),
+          throwsUnsupportedError);
+    });
+
+    test('changes emits after each event that moved the flow', () async {
+      final engine = FlowEngine(
+          FlowDefinition.parse(_flow({
+            'a': {
+              'on': {'NEXT': 'b'},
+            },
+            'b': {'type': 'final'},
+          })),
+          registry: const FlowRegistry());
+      final states = <String?>[];
+      engine.changes.listen((s) => states.add(s.state));
+
+      engine
+        ..start()
+        ..send(const FlowEvent('IGNORED'))
+        ..send(const FlowEvent('NEXT'));
+      await pumpEventQueue();
+
+      expect(states, ['a', 'b']);
+    });
+  });
+
+  group('robustness', () {
+    test('a throwing guard counts as false and is reported', () {
+      final observer = _Recorder();
+      final engine = FlowEngine(
+          FlowDefinition.parse(_flow({
+            'a': {
+              'on': {
+                'NEXT': [
+                  {'target': 'b', 'guard': 'explodes'},
+                  {'target': 'c'},
+                ],
+              },
+            },
+            'b': {'type': 'final'},
+            'c': {'type': 'final'},
+          })),
+          registry: FlowRegistry(
+              guards: {'explodes': (_) => throw StateError('boom')}),
+          observer: observer)
+        ..start()
+        ..send(const FlowEvent('NEXT'));
+
+      expect(engine.snapshot.state, 'c');
+      expect(observer.errors, ['guard_failed']);
+    });
+
+    test('a throwing observer cannot break the flow', () {
+      final engine = FlowEngine(
+          FlowDefinition.parse(_flow({
+            'a': {
+              'on': {'NEXT': 'b'},
+            },
+            'b': {'type': 'final'},
+          })),
+          registry: const FlowRegistry(),
+          observer: _Explosive())
+        ..start()
+        ..send(const FlowEvent('NEXT'));
+
+      expect(engine.snapshot.status, FlowStatus.done);
+    });
+
+    test('events sent from an action run after the current one', () {
+      late FlowEngine engine;
+      final order = <String>[];
+      engine = FlowEngine(
+          FlowDefinition.parse(_flow({
+            'a': {
+              'on': {
+                'GO': {'target': 'b', 'actions': 'chain'},
+              },
+            },
+            'b': {
+              'entry': 'enteredB',
+              'on': {'NEXT': 'c'},
+            },
+            'c': {'type': 'final'},
+          })),
+          registry: FlowRegistry(actions: {
+            'chain': (_) {
+              order.add('chain');
+              engine.send(const FlowEvent('NEXT'));
+            },
+            'enteredB': (_) => order.add('enteredB'),
+          }));
+      engine
+        ..start()
+        ..send(const FlowEvent('GO'));
+
+      expect(order, ['chain', 'enteredB']);
+      expect(engine.snapshot.state, 'c');
+    });
+  });
+
+  group('API misuse', () {
+    final definition = FlowDefinition.parse(_flow({
+      'a': {'type': 'final'},
+    }));
+
+    test('send before start is a StateError', () {
+      expect(
+        () => FlowEngine(definition, registry: const FlowRegistry())
+            .send(const FlowEvent('X')),
+        throwsStateError,
+      );
+    });
+
+    test('reserved event names are rejected', () {
+      final engine = FlowEngine(definition, registry: const FlowRegistry())
+        ..start();
+      expect(() => engine.send(const FlowEvent('sdflow.init')),
+          throwsArgumentError);
+    });
+
+    test('a registry cannot redefine a built-in action', () {
+      expect(
+        () => FlowEngine(definition,
+            registry: FlowRegistry(actions: {'assign': (_) {}})),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('definition', () {
+    test('reports every issue, not just the first', () {
+      expect(
+        () => FlowDefinition.parse({
+          'sdflow': 1,
+          'id': '9bad',
+          'version': '1',
+          'initial': 'missing',
+          'typo': true,
+          'states': {
+            'a': {
+              'on': {'lower': 'nowhere'},
+            },
+          },
+        }),
+        throwsA(isA<FlowDefinitionException>().having(
+          (e) => e.issues.map((i) => i.code),
+          'codes',
+          containsAll([
+            'unknown_field',
+            'invalid_name',
+            'unknown_initial',
+            'unknown_target',
+          ]),
+        )),
+      );
+    });
+
+    test('warns about unreachable states and a missing final state', () {
+      final definition = FlowDefinition.parse(_flow({
+        'a': {
+          'on': {'NEXT': 'a'},
+        },
+        'orphan': <String, Object?>{},
+      }));
+      expect(definition.warnings.map((w) => w.code),
+          ['unreachable_state', 'no_final_state']);
+    });
+  });
+
+  group('JsonPointer', () {
+    test('unescapes ~1 and ~0', () {
+      final pointer = JsonPointer.tryParse('/a~1b/c~0d')!;
+      expect(pointer.tokens, ['a/b', 'c~d']);
+      expect(
+          pointer.read({
+            'a/b': {'c~d': 1},
+          }),
+          1);
+    });
+
+    test('rejects invalid escapes and relative pointers', () {
+      expect(JsonPointer.tryParse('/a~2'), isNull);
+      expect(JsonPointer.tryParse('a'), isNull);
+    });
+
+    test('reads list indexes and treats missing paths as null', () {
+      final doc = {
+        'list': [10, 20],
+      };
+      expect(JsonPointer.tryParse('/list/1')!.read(doc), 20);
+      expect(JsonPointer.tryParse('/list/01')!.read(doc), isNull);
+      expect(JsonPointer.tryParse('/list/5')!.read(doc), isNull);
+      expect(JsonPointer.tryParse('/nope/deep')!.read(doc), isNull);
+    });
+  });
+}
+
+final class _Recorder extends FlowObserver {
+  final errors = <String>[];
+
+  @override
+  void onError(FlowErrorInfo error) => errors.add(error.code);
+}
+
+final class _Explosive extends FlowObserver {
+  @override
+  void onTransition(String? from, String to, FlowEvent event) =>
+      throw StateError('observer bug');
+}

@@ -1,0 +1,50 @@
+{
+  "name": "writing through a non-object value stops the flow with assign_conflict",
+  "spec": [
+    "3.6",
+    "5.7"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "context": {
+      "name": "x"
+    },
+    "states": {
+      "a": {
+        "on": {
+          "SET": {
+            "actions": [
+              {
+                "type": "assign",
+                "params": {
+                  "path": "/name/first",
+                  "value": "Ada"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "b": {
+        "type": "final"
+      }
+    }
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "SET"
+      },
+      "expect": {
+        "status": "error",
+        "errorCode": "assign_conflict",
+        "context": {
+          "name": "x"
+        }
+      }
+    }
+  ]
+}
