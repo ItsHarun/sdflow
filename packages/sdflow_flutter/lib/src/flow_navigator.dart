@@ -1,10 +1,6 @@
 import 'dart:async';
 
-// ponytail: Flutter 3.48+ deprecates material.dart for package:material_ui,
-// which needs Flutter >=3.47. Switch when material.dart is removed or the
-// floor passes 3.47; until then this keeps Flutter 3.27 supported.
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:sdflow/sdflow.dart';
 
 import 'flow_step.dart';
@@ -75,7 +71,11 @@ class FlowNavigator extends StatefulWidget {
   /// Defaults to an [ErrorWidget] naming the state and view.
   final FlowViewBuilder? fallback;
 
-  /// Builds each page. Defaults to a [MaterialPage].
+  /// Builds each page, so steps use your app's design system.
+  ///
+  /// Pass `MaterialPage` or `CupertinoPage` (from whichever package your app
+  /// uses) for native transitions and the iOS back swipe. Defaults to a plain
+  /// slide page that depends on no design system and has no back swipe.
   final FlowPageBuilder? pageBuilder;
 
   /// Called once when the flow reaches a final state.
@@ -168,7 +168,7 @@ class _FlowNavigatorState extends State<FlowNavigator> {
       states = [...snapshot.history, current];
     }
     _states = states;
-    final pageBuilder = widget.pageBuilder ?? _materialPage;
+    final pageBuilder = widget.pageBuilder ?? _FlowPage.new;
     return NavigatorPopHandler(
       onPopWithResult: (_) => _navigatorKey.currentState?.maybePop(),
       child: Navigator(
@@ -205,11 +205,25 @@ class _FlowNavigatorState extends State<FlowNavigator> {
             : 'No view registered for "$view" (state "${step.state}").'));
     return builder(context, step);
   }
+}
 
-  static Page<void> _materialPage(FlowPageConfig config) => MaterialPage<void>(
-        key: config.key,
-        name: config.name,
-        canPop: config.canPop,
-        child: config.child,
+/// The default page: a slide-in route built from widgets only, so the binding
+/// works the same under flutter/material, material_ui, cupertino_ui or none.
+final class _FlowPage extends Page<void> {
+  _FlowPage(FlowPageConfig config)
+      : child = config.child,
+        super(key: config.key, name: config.name, canPop: config.canPop);
+
+  final Widget child;
+
+  static final _slide = Tween(begin: const Offset(1, 0), end: Offset.zero)
+      .chain(CurveTween(curve: Curves.easeOutCubic));
+
+  @override
+  Route<void> createRoute(BuildContext context) => PageRouteBuilder<void>(
+        settings: this,
+        pageBuilder: (_, __, ___) => child,
+        transitionsBuilder: (_, animation, __, child) =>
+            SlideTransition(position: animation.drive(_slide), child: child),
       );
 }

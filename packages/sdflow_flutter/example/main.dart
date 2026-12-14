@@ -127,6 +127,10 @@ class _OnboardingAppState extends State<OnboardingApp> {
             : FlowNavigator(
                 engine: _engine,
                 views: views,
+                // Native transitions and the iOS back swipe. With material_ui,
+                // import MaterialPage from there instead.
+                pageBuilder: (c) => MaterialPage<void>(
+                    key: c.key, name: c.name, canPop: c.canPop, child: c.child),
                 onDone: (output) => setState(() => _output = output),
               ),
       );

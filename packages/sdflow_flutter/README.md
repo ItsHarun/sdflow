@@ -28,9 +28,17 @@ FlowNavigator(
     'text_input': (context, step) => TextInputView(step: step),
     'loading': (context, step) => const Center(child: CircularProgressIndicator()),
   },
+  pageBuilder: (c) => MaterialPage<void>(
+      key: c.key, name: c.name, canPop: c.canPop, child: c.child),
   onDone: (output) => Navigator.of(context).pop(output),
 );
 ```
+
+`sdflow_flutter` depends only on `flutter/widgets.dart`, so it works the same with
+`package:flutter/material.dart`, `package:material_ui`, `package:cupertino_ui` or a custom
+design system. `pageBuilder` is where your app's page type comes in: `MaterialPage` or
+`CupertinoPage` give native transitions and the iOS back swipe. Without it, steps use a
+plain slide page with no back swipe.
 
 Inside a view, `step` (or `FlowStep.of(context)`) gives you what the step needs:
 
@@ -52,7 +60,5 @@ for a complete onboarding flow.
 | `meta.history: false` (e.g. loading) | The step is replaced, not stacked |
 | User pops the top page | `engine.back()`, then the stack is rebuilt from the flow |
 | Flow ends in a state with no view | The last page stays until your `onDone` / `onError` |
-
-Use `pageBuilder` to swap `MaterialPage` for `CupertinoPage` or a custom transition.
 
 The widget never starts or disposes the engine: you own its lifecycle.

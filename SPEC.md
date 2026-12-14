@@ -532,8 +532,8 @@ FlowNavigator(
   engine: engine,                 // started by the caller; not disposed by the widget
   views: {'phone_entry': (context, step) => PhoneScreen(step), ...},
   fallback: (context, step) => ..., // optional: state with no view, or an unknown view
-  pageBuilder: (config) => CupertinoPage(key: config.key, name: config.name,
-      canPop: config.canPop, child: config.child), // optional, default MaterialPage
+  pageBuilder: (config) => MaterialPage(key: config.key, name: config.name,
+      canPop: config.canPop, child: config.child), // optional; see rule 8
   onDone: (output) => ...,        // called once when status becomes done
   onError: (error) => ...,        // called once when status becomes error
 )
@@ -575,3 +575,8 @@ Core addition: `FlowDefinition.metaOf(String state)` returns a state's `meta`.
 7. **Ending without a view:** when the flow is no longer active and its current state has
    no `meta.view` (typical for `final` states), the last pages stay on screen, with back
    disabled, until the host reacts to `onDone` / `onError`. No error page is shown.
+8. **No design system.** The binding imports only `flutter/widgets.dart`. Material and
+   Cupertino now ship as separate packages (`material_ui`, `cupertino_ui`) whose classes
+   differ from the deprecated `flutter/material.dart` ones, so a hard-coded page type would
+   ignore the app's theme. The app passes its page type through `pageBuilder`; the default
+   is a plain slide page with no back swipe.

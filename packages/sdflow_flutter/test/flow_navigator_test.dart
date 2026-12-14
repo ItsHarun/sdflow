@@ -69,12 +69,14 @@ Future<void> _pump(
   void Function(Object?)? onDone,
   Map<String, FlowViewBuilder>? views,
   FlowViewBuilder? fallback,
+  FlowPageBuilder? pageBuilder,
 }) async {
   await tester.pumpWidget(MaterialApp(
     home: FlowNavigator(
       engine: engine,
       views: views ?? {'page': _page, 'spinner': _spinner},
       fallback: fallback,
+      pageBuilder: pageBuilder,
       onDone: onDone,
     ),
   ));
@@ -212,5 +214,38 @@ void main() {
       return const SizedBox();
     }));
     expect(error, isA<FlutterError>());
+  });
+
+  group('with pageBuilder: MaterialPage on iOS', () {
+    Page<void> material(FlowPageConfig c) => MaterialPage<void>(
+        key: c.key, name: c.name, canPop: c.canPop, child: c.child);
+
+    Future<void> swipeBack(WidgetTester tester) async {
+      await tester.dragFrom(const Offset(2, 300), const Offset(500, 0));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('the edge swipe goes back in the engine', (tester) async {
+      final engine = _engine();
+      await _pump(tester, engine, pageBuilder: material);
+      await _tap(tester, 'next');
+
+      await swipeBack(tester);
+
+      expect(engine.snapshot.state, 'one');
+      expect(find.text('state:one'), findsOneWidget);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    testWidgets('meta.back false cannot be swiped away', (tester) async {
+      final engine = _engine();
+      await _pump(tester, engine, pageBuilder: material);
+      await _tap(tester, 'next');
+      await _tap(tester, 'next'); // -> loading -> locked
+
+      await swipeBack(tester);
+
+      expect(engine.snapshot.state, 'locked');
+      expect(find.text('state:locked'), findsOneWidget);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
   });
 }
