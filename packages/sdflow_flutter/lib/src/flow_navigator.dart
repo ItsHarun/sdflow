@@ -138,9 +138,13 @@ class _FlowNavigatorState extends State<FlowNavigator> {
   }
 
   void _onDidRemovePage(Page<Object?> page) {
-    // Only a user pop of the top page reaches here (SPEC §11.2 rule 3). Let
-    // the engine decide where back goes, then rebuild from its snapshot.
-    if (page.name == widget.engine.snapshot.state) widget.engine.back();
+    // A user pop of the top page (SPEC §11.2 rule 3): let the engine decide
+    // where back goes, then rebuild from its snapshot. Some Flutter versions
+    // (seen on 3.32 and 3.35) also call this, during build, for pages this
+    // widget removed after the engine moved (e.g. a view calling step.back());
+    // those need nothing.
+    if (page.name != widget.engine.snapshot.state) return;
+    widget.engine.back();
     setState(() {});
   }
 
@@ -220,10 +224,16 @@ final class _FlowPage extends Page<void> {
       .chain(CurveTween(curve: Curves.easeOutCubic));
 
   @override
-  Route<void> createRoute(BuildContext context) => PageRouteBuilder<void>(
-        settings: this,
-        pageBuilder: (_, __, ___) => child,
-        transitionsBuilder: (_, animation, __, child) =>
-            SlideTransition(position: animation.drive(_slide), child: child),
-      );
+  Route<void> createRoute(BuildContext context) {
+    late final PageRouteBuilder<void> route;
+    return route = PageRouteBuilder<void>(
+      settings: this,
+      // Read the route's current page, not this one: the Navigator swaps in a
+      // new page with the same key on every snapshot, and the view must
+      // rebuild from it (SPEC §11.2 rule 5).
+      pageBuilder: (_, __, ___) => (route.settings as _FlowPage).child,
+      transitionsBuilder: (_, animation, __, child) =>
+          SlideTransition(position: animation.drive(_slide), child: child),
+    );
+  }
 }

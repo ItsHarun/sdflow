@@ -42,6 +42,19 @@ final class FlowStep {
   /// The `meta` of [state].
   JsonMap get meta => engine.definition.metaOf(state);
 
+  /// The `form` of [state] (SPEC §3.10), or null if it has none. Use
+  /// [FlowForm.validate] to show errors while the user types.
+  FlowForm? get form => engine.definition.formOf(state);
+
+  /// Values to prefill [form]'s fields with: the current context value of
+  /// each bound field. So after BACK, a form shows what was entered before.
+  JsonMap get initialValues => form?.initialValues(context) ?? const {};
+
+  /// Why the last submit of [form] was rejected, by field name (`""` for
+  /// form-wide rules). Empty unless [state] is current.
+  Map<String, FieldError> get formErrors =>
+      isCurrent ? snapshot.formErrors : const {};
+
   /// Whether [back] would move the flow.
   bool get canGoBack => engine.canGoBack;
 
