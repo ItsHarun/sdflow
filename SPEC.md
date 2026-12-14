@@ -1,7 +1,7 @@
 # sdflow — v0.1 Core Specification
 
-> Working name `sdflow` ("server-driven flow"). Rename before first publish; check pub.dev availability.
-> Status: **Draft v0.1** · Package: `sdflow` (pure Dart, zero dependencies) · Dart SDK `^3.6.0` (pub workspaces)
+> `sdflow` = "server-driven flow".
+> Status: **v0.1** · Packages: `sdflow` (pure Dart, zero dependencies) and `sdflow_flutter` (§11) · Dart SDK `^3.6.0`
 
 ---
 
@@ -57,7 +57,6 @@ v0.1 is the **pure-Dart engine only**: no Flutter, no rendering. It must be usab
 
 ```json
 {
-  "$schema": "https://<domain>/sdflow/v1/flow.schema.json",
   "sdflow": 1,
   "id": "signup",
   "version": "2026-12-14.1",
@@ -461,69 +460,58 @@ Location: `conformance/` at repo root, **language-neutral JSON**, so ports (Type
 
 ---
 
-## 8. Package layout
+## 8. Repository layout
 
 ```
-sdflow/                      (repo root, pub workspace)
-├─ pubspec.yaml              (workspace: [packages/sdflow])
-├─ SPEC.md                   (this file)
-├─ schema/flow.schema.json   (JSON Schema draft 2020-12 for §3)
-├─ conformance/*.json
-└─ packages/sdflow/
-   ├─ lib/sdflow.dart        (exports only)
-   ├─ lib/src/definition/    (parse, validate, model)
-   ├─ lib/src/engine/        (engine, scope, history, invoke)
-   ├─ lib/src/json_pointer.dart
-   ├─ test/                  (unit + conformance runner)
-   ├─ example/main.dart      (signup flow from §3.1, console)
-   ├─ CHANGELOG.md · LICENSE · README.md
-   └─ analysis_options.yaml  (package:lints/recommended + strict-casts/inference/raw-types)
+sdflow/                       (repo root, pub workspace)
+├─ SPEC.md                    (this file)
+├─ conformance/*.json         (language-neutral fixtures, §7)
+├─ packages/sdflow/           (engine: pure Dart, no runtime dependencies)
+│  ├─ lib/sdflow.dart         (exports only)
+│  ├─ lib/src/                (definition, engine, registry, snapshot, json)
+│  ├─ test/                   (unit tests + conformance runner)
+│  └─ example/main.dart       (signup flow from §3.1, console)
+└─ packages/sdflow_flutter/   (Flutter binding, §11; depends on flutter/widgets.dart only)
 ```
 
-Runtime dependencies: **none**. Dev: `test`, `lints`.
+Runtime dependencies of `sdflow`: **none**. Dev: `test`, `lints`.
 
 ---
 
 ## 9. v0.1 release checklist
 
-- [ ] Every normative rule in §5 and every code in §6 has a passing conformance fixture
-- [ ] `schema/flow.schema.json` accepts every valid fixture and rejects every invalid one (checked in CI)
-- [ ] 100% of the public API has dartdoc; `dart doc` produces no warnings
-- [ ] `dart analyze --fatal-infos` is clean; `dart format` is clean
-- [ ] `pana` score 160/160 locally
-- [ ] `example/` runs the §3.1 flow end-to-end with stubbed services
-- [ ] Line coverage ≥ 90% on `lib/src/engine`
-- [ ] README: 60-second quick start, the XState-compatibility statement, and what sdflow is *not*
-- [ ] CHANGELOG and LICENSE in place; version `0.1.0`; publish with `dart pub publish --dry-run` passing first
+- [x] Every runtime error code in §5.7 and validation code in §6 is exercised by a conformance fixture or a unit test
+- [x] 100% of the public API has dartdoc (enforced by `public_member_api_docs`)
+- [x] `analyze --fatal-infos` and `dart format` clean on Flutter 3.27 (Dart 3.6) through current stable and beta
+- [x] `pana` 160/160 locally for `sdflow`
+- [x] `example/` runs the §3.1 flow end-to-end with stubbed services
+- [x] Line coverage ≥ 90% on the engine (`lib/src/engine.dart`: 94%)
+- [x] README: quick start, XState relationship, and what sdflow is *not*
+- [x] CHANGELOG and LICENSE in place; version `0.1.0`; `pub publish --dry-run` passes
+- [ ] `flow.schema.json` (JSON Schema 2020-12 for §3), validated against every fixture: planned for 0.1.x
 
 ---
 
-## 10. Open decisions (before writing code)
+## 10. Design decisions
 
-| # | Decision | Default if undecided |
+| # | Decision | Outcome |
 |---|---|---|
-| D1 | Final package name | Check pub.dev; avoid `flow`/`workflow` collisions |
+| D1 | Package names | `sdflow` and `sdflow_flutter` |
 | D2 | License | BSD-3-Clause (Dart ecosystem norm) |
-| D3 | XState fidelity: strict subset vs superset | **Superset with a documented "strict XState" export** that strips sdflow keys |
-| D4 | Where event payload lives: `event.data.x` vs `event.x` (XState style) | `event.data` (avoids collisions with `type`) |
-| D5 | Should context roll back on BACK? | **No** in v0.1; revisit with forms in 0.3 |
-| D6 | Verified publisher domain | Publish under personal account first; move to a verified publisher later |
-| D7 | Expression language for 0.3 (CEL subset vs JSONLogic vs custom) | Decide after 0.2, with a spike |
+| D3 | XState fidelity | Superset of XState's JSON shape; sdflow keys are additive |
+| D4 | Where event payload lives | `event.data` (avoids collisions with `type`) |
+| D5 | Does context roll back on BACK? | No in v0.1; revisit with forms in 0.3 |
+| D6 | Publisher | Verified publisher `harunrashid.dev` |
+| D7 | Expression language for 0.3 (CEL subset vs JSONLogic vs custom) | Open: decide with a spike |
 
 ---
 
-## 11. Before any code: ownership
-
-Build this on a personal GitHub account, personal hardware and personal time. Do not use any employer code, payloads or naming. Confirm your employment agreement's IP clause, and get written clearance if it is ambiguous.
-
----
-
-## 12. Flutter binding — `sdflow_flutter` (milestone 0.2)
+## 11. Flutter binding — `sdflow_flutter` (milestone 0.2)
 
 A separate package. It holds no flow logic: it renders whatever the engine's snapshot
 says, and turns user navigation into engine events.
 
-### 12.1 API
+### 11.1 API
 
 ```dart
 typedef FlowViewBuilder = Widget Function(BuildContext context, FlowStep step);
@@ -553,7 +541,7 @@ final class FlowStep {            // what a view sees; also FlowStep.of(context)
 
 Core addition: `FlowDefinition.metaOf(String state)` returns a state's `meta`.
 
-### 12.2 Rendering rules (normative)
+### 11.2 Rendering rules (normative)
 
 1. **Pages = `[...snapshot.history, snapshot.state]`.** One `Page` per state, keyed by
    the state key, so Flutter keeps widget state for steps still on the stack and animates

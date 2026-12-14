@@ -275,6 +275,38 @@ void main() {
     });
   });
 
+  test('a throwing action is reported and the remaining actions still run', () {
+    final observer = _Recorder();
+    final engine = FlowEngine(
+        FlowDefinition.parse(_flow({
+          'a': {
+            'on': {
+              'GO': {
+                'target': 'b',
+                'actions': [
+                  'explodes',
+                  {
+                    'type': 'assign',
+                    'params': {'path': '/after', 'value': true},
+                  },
+                ],
+              },
+            },
+          },
+          'b': {'type': 'final'},
+        })),
+        registry: FlowRegistry(
+            actions: {'explodes': (_) => throw StateError('boom')}),
+        observer: observer);
+    engine
+      ..start()
+      ..send(const FlowEvent('GO'));
+
+    expect(observer.errors, ['action_failed']);
+    expect(engine.snapshot.context, {'after': true});
+    expect(engine.snapshot.status, FlowStatus.done);
+  });
+
   group('API misuse', () {
     final definition = FlowDefinition.parse(_flow({
       'a': {'type': 'final'},
@@ -305,6 +337,89 @@ void main() {
   });
 
   group('definition', () {
+    test('each validation code is reported for its rule', () {
+      Set<String> codesOf(JsonMap raw) {
+        try {
+          FlowDefinition.parse(raw);
+          return const {};
+        } on FlowDefinitionException catch (e) {
+          return {for (final issue in e.issues) issue.code};
+        }
+      }
+
+      JsonMap withAction(JsonMap action) => _flow({
+            'a': {
+              'on': {
+                'GO': {
+                  'target': 'b',
+                  'actions': [action],
+                },
+              },
+            },
+            'b': {'type': 'final'},
+          });
+
+      final cases = <(String, JsonMap)>[
+        (
+          'missing_field',
+          {
+            ..._flow({
+              'a': {'type': 'final'}
+            })
+          }..remove('sdflow')
+        ),
+        (
+          'invalid_value',
+          _flow({
+            'a': {'type': 'parallel'}
+          })
+        ),
+        (
+          'output_on_non_final',
+          _flow({
+            'a': {
+              'output': '/context',
+              'on': {'GO': 'b'},
+            },
+            'b': {'type': 'final'},
+          }),
+        ),
+        (
+          'reserved_event',
+          _flow({
+            'a': {
+              'on': {'sdflow.init': 'b'},
+            },
+            'b': {'type': 'final'},
+          }),
+        ),
+        (
+          'builtin_params',
+          withAction({
+            'type': 'increment',
+            'params': {'path': '/count', 'by': 'two'},
+          }),
+        ),
+        (
+          'invalid_pointer',
+          withAction({
+            'type': 'assign',
+            'params': {'path': '/name', 'from': 'name'},
+          }),
+        ),
+        (
+          'invalid_pointer',
+          withAction({
+            'type': 'unset',
+            'params': {'path': 'name'},
+          }),
+        ),
+      ];
+      for (final (code, raw) in cases) {
+        expect(codesOf(raw), contains(code), reason: code);
+      }
+    });
+
     test('reports every issue, not just the first', () {
       expect(
         () => FlowDefinition.parse({

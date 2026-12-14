@@ -1,5 +1,9 @@
 # sdflow
 
+[![pub package](https://img.shields.io/pub/v/sdflow.svg)](https://pub.dev/packages/sdflow)
+[![CI](https://github.com/ItsHarun/sdflow/actions/workflows/ci.yaml/badge.svg)](https://github.com/ItsHarun/sdflow/actions/workflows/ci.yaml)
+[![License: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](https://github.com/ItsHarun/sdflow/blob/main/LICENSE)
+
 Run **server-driven, multi-step user workflows** (onboarding, KYC, checkout, surveys)
 defined as JSON, with a pure Dart engine that has no dependencies.
 
@@ -8,7 +12,7 @@ defined as JSON, with a pure Dart engine that has no dependencies.
 - The format follows XState's JSON shape. Guards, actions and services are referenced
   **by name**, so a server can never send code to the app.
 
-> **Status:** `0.1.0-dev`, pre-release. The API may change before 0.1.0.
+> **Status:** 0.1, the first release. Breaking changes may still come in 0.x minor versions.
 > Specification: [SPEC.md](https://github.com/ItsHarun/sdflow/blob/main/SPEC.md).
 
 ## Quick start
@@ -66,3 +70,7 @@ See [the example](https://github.com/ItsHarun/sdflow/blob/main/packages/sdflow/e
 
 - Not a widget renderer. Pair it with your own widgets, Stac, or genui/A2UI.
 - Not a scripting runtime. Servers cannot ship code to the app.
+
+## License
+
+BSD-3-Clause © [Harun Rashid](https://harunrashid.dev)

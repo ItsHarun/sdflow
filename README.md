@@ -1,0 +1,113 @@
+# sdflow
+
+**Server-driven user flows for Dart and Flutter.** Describe onboarding, KYC, checkout or
+survey flows as JSON on your server, and run them in your app, with your own widgets,
+without shipping an app update for every change.
+
+[![CI](https://github.com/ItsHarun/sdflow/actions/workflows/ci.yaml/badge.svg)](https://github.com/ItsHarun/sdflow/actions/workflows/ci.yaml)
+[![sdflow on pub.dev](https://img.shields.io/pub/v/sdflow.svg?label=sdflow)](https://pub.dev/packages/sdflow)
+[![sdflow_flutter on pub.dev](https://img.shields.io/pub/v/sdflow_flutter.svg?label=sdflow_flutter)](https://pub.dev/packages/sdflow_flutter)
+[![License: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](LICENSE)
+
+Most server-driven UI work stops at "which widget goes here". sdflow handles the part
+in between: **which step comes next**. Your server decides the steps, how they connect
+and when the user may go back. Your app decides how each step looks and what each named
+action or service does.
+
+## Packages
+
+| Package | What it is | Platforms |
+|---|---|---|
+| [`sdflow`](packages/sdflow) | The engine. Pure Dart, no runtime dependencies. | Flutter, server, CLI, web (JS and Wasm) |
+| [`sdflow_flutter`](packages/sdflow_flutter) | Renders a running flow as a page stack, with swipe and system back kept in sync. | Android, iOS, web, macOS, Windows, Linux |
+
+## A flow in 30 seconds
+
+The server sends a definition. It follows the JSON shape of
+[XState](https://stately.ai/docs/xstate), so existing tooling can read it:
+
+```json
+{
+  "sdflow": 1,
+  "id": "signup",
+  "version": "3",
+  "initial": "phone",
+  "states": {
+    "phone": {
+      "meta": { "view": "phone_entry" },
+      "on": { "SUBMIT": { "target": "verifying", "actions": [
+        { "type": "assign", "params": { "path": "/phone", "from": "/event/data/phone" } }
+      ] } }
+    },
+    "verifying": {
+      "meta": { "view": "loading", "history": false },
+      "invoke": { "src": "sendCode", "input": { "phone": "/context/phone" },
+                  "onDone": "otp", "onError": "phone" }
+    },
+    "otp": { "meta": { "view": "otp_entry" }, "on": { "VERIFIED": "done" } },
+    "done": { "type": "final", "output": "/context" }
+  }
+}
+```
+
+The app registers what the server may reference, **by name**. A definition can never
+carry code:
+
+```dart
+final engine = FlowEngine(
+  FlowDefinition.parse(json),
+  registry: FlowRegistry(services: {'sendCode': (args) => api.sendCode(args.input)}),
+)..start();
+
+FlowNavigator(
+  engine: engine,
+  views: {
+    'phone_entry': (context, step) => PhoneScreen(step),
+    'loading': (context, step) => const Spinner(),
+    'otp_entry': (context, step) => OtpScreen(step),
+  },
+  onDone: (output) => Navigator.of(context).pop(output),
+);
+```
+
+Change the order of steps, add a step that reuses a registered view, or lock back
+navigation after payment, all from the server.
+
+## Why sdflow
+
+- **Data, not code.** Guards, actions and services are referenced by name. Unknown
+  names fail when the flow is loaded, not halfway through it.
+- **Every problem at once.** Invalid definitions report every issue with a JSON Pointer
+  path and a stable code, so your server or CMS can validate before publishing.
+- **Real back navigation.** History, steps excluded from history (`meta.history: false`)
+  and steps that lock back (`meta.back: false`) behave the same for the iOS swipe, the
+  AppBar button and Android system back.
+- **Deterministic and resumable.** One event at a time, run to completion. Snapshots
+  are plain JSON you can persist and restore.
+- **Portable.** The behaviour is specified in [SPEC.md](SPEC.md) and pinned down by a
+  [language-neutral conformance suite](conformance), so a TypeScript, Kotlin or Swift
+  engine, or a server-side validator, can match it exactly.
+- **No design-system lock-in.** `sdflow_flutter` depends only on `flutter/widgets.dart`
+  and works with `flutter/material`, `material_ui`, `cupertino_ui` or your own widgets.
+
+## Compatibility
+
+Dart 3.6+ and Flutter 3.27+. CI runs on Flutter 3.27, the current stable and beta
+channels; releases are also checked on 3.32, 3.35, 3.47 and 3.50.
+
+## Roadmap
+
+| Version | Adds |
+|---|---|
+| 0.1 | Engine, conformance suite, Flutter binding |
+| 0.3 | Inline guard expressions; forms and field validation; nested states |
+| 0.4 | Delayed transitions; adapters for Stac and genui/A2UI |
+| 0.5 | CLI: `validate`, `simulate`, graph export |
+
+## Contributing
+
+Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+BSD-3-Clause © [Harun Rashid](https://harunrashid.dev)

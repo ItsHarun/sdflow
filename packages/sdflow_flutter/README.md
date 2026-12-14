@@ -1,5 +1,9 @@
 # sdflow_flutter
 
+[![pub package](https://img.shields.io/pub/v/sdflow_flutter.svg)](https://pub.dev/packages/sdflow_flutter)
+[![CI](https://github.com/ItsHarun/sdflow/actions/workflows/ci.yaml/badge.svg)](https://github.com/ItsHarun/sdflow/actions/workflows/ci.yaml)
+[![License: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](https://github.com/ItsHarun/sdflow/blob/main/LICENSE)
+
 Flutter binding for [sdflow](https://pub.dev/packages/sdflow): render each step of a
 **server-driven, multi-step flow** with your own widgets, while back navigation (iOS
 swipe, AppBar back, Android system back) stays in sync with the flow.
@@ -9,7 +13,7 @@ swipe, AppBar back, Android system back) stays in sync with the flow.
 - Back is decided by the flow, not the widget tree. A step with `meta.back: false` cannot
   be swiped away.
 
-> **Status:** `0.1.0-dev`, pre-release. The API may change.
+> **Status:** 0.1, the first release. Breaking changes may still come in 0.x minor versions.
 
 ## Usage
 
@@ -62,3 +66,7 @@ for a complete onboarding flow.
 | Flow ends in a state with no view | The last page stays until your `onDone` / `onError` |
 
 The widget never starts or disposes the engine: you own its lifecycle.
+
+## License
+
+BSD-3-Clause © [Harun Rashid](https://harunrashid.dev)

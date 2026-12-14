@@ -42,7 +42,7 @@ final class FlowPageConfig {
 }
 
 /// Renders a running flow as a stack of pages: one per entry in the flow's
-/// history plus the current state (SPEC §12).
+/// history plus the current state (SPEC §11).
 ///
 /// Back navigation (iOS swipe, AppBar back button, `Navigator.maybePop`,
 /// Android system back) calls [FlowEngine.back]; the page stack is rebuilt
@@ -138,7 +138,7 @@ class _FlowNavigatorState extends State<FlowNavigator> {
   }
 
   void _onDidRemovePage(Page<Object?> page) {
-    // Only a user pop of the top page reaches here (SPEC §12.2 rule 3). Let
+    // Only a user pop of the top page reaches here (SPEC §11.2 rule 3). Let
     // the engine decide where back goes, then rebuild from its snapshot.
     if (page.name == widget.engine.snapshot.state) widget.engine.back();
     setState(() {});
@@ -160,7 +160,7 @@ class _FlowNavigatorState extends State<FlowNavigator> {
         (current == null ||
             engine.definition.metaOf(current)['view'] == null)) {
       // The flow ended in a state with nothing to show: keep the last pages
-      // until the host reacts to onDone / onError (SPEC §12.2 rule 7).
+      // until the host reacts to onDone / onError (SPEC §11.2 rule 7).
       states = _states!;
     } else if (current == null) {
       return const SizedBox.shrink();

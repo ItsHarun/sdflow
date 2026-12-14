@@ -458,6 +458,11 @@ final class _Parser {
   _Builtin? _builtin(String op, JsonMap params, String path) {
     final rawPath = params['path'];
     final target = rawPath is String ? JsonPointer.tryParse(rawPath) : null;
+    if (rawPath is String && target == null) {
+      _add('invalid_pointer', '$path/params/path',
+          'must be a JSON Pointer into context');
+      return null;
+    }
     if (target == null || target.tokens.isEmpty) {
       _add('builtin_params', path,
           '$op needs "path": a non-empty JSON Pointer into context');
@@ -472,14 +477,8 @@ final class _Parser {
           return null;
         }
         if (hasValue) return _Builtin(op, target, value: params['value']);
-        final rawFrom = params['from'];
-        final from = rawFrom is String ? _parseScope(rawFrom) : null;
-        if (from == null) {
-          _add('builtin_params', path,
-              '"from" must be a JSON Pointer starting with /context or /event');
-          return null;
-        }
-        return _Builtin(op, target, from: from);
+        final from = _scopePointer(params['from'], '$path/params/from');
+        return from == null ? null : _Builtin(op, target, from: from);
       case 'increment':
         final by = params['by'] ?? 1;
         if (by is! num) {

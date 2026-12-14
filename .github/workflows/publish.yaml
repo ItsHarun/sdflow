@@ -1,0 +1,26 @@
+name: publish
+on:
+  push:
+    tags:
+      - 'sdflow-v[0-9]*'
+      - 'sdflow_flutter-v[0-9]*'
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: pub.dev
+    permissions:
+      id-token: write # pub.dev automated publishing (OIDC), no stored secret
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1 # configures the OIDC token for pub.dev
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Pick the package from the tag
+        run: echo "PACKAGE=${GITHUB_REF_NAME%-v*}" >> "$GITHUB_ENV"
+      - run: flutter pub get
+      - run: flutter pub publish --dry-run
+        working-directory: packages/${{ env.PACKAGE }}
+      - run: flutter pub publish --force
+        working-directory: packages/${{ env.PACKAGE }}
