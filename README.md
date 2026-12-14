@@ -99,10 +99,12 @@ channels; releases are also checked on 3.32, 3.35, 3.47 and 3.50.
 
 | Version | Adds |
 |---|---|
-| 0.1 | Engine, conformance suite, Flutter binding |
-| 0.3 | Inline guard expressions; forms and field validation; nested states |
-| 0.4 | Delayed transitions; adapters for Stac and genui/A2UI |
-| 0.5 | CLI: `validate`, `simulate`, graph export |
+| 0.1 ✅ | Engine, conformance suite, Flutter binding |
+| 0.2 ✅ | Inline guard expressions (strict JSONLogic subset), JSON Schema |
+| 0.3 | Forms and field validation |
+| 0.4 | Nested states |
+| 0.5 | Delayed transitions; adapters for Stac and genui/A2UI |
+| 0.6 | CLI: `validate`, `simulate`, graph export |
 
 ## Contributing
 

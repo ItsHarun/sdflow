@@ -1,0 +1,242 @@
+{
+  "name": "in finds a value in a list or a substring in a string",
+  "spec": [
+    "3.9"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "on": {
+          "IN": [
+            {
+              "guard": {
+                "in": [
+                  {
+                    "var": "event.data.a"
+                  },
+                  {
+                    "var": "event.data.b"
+                  }
+                ]
+              },
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": true
+                  }
+                }
+              ]
+            },
+            {
+              "guard": {
+                "!": {
+                  "in": [
+                    {
+                      "var": "event.data.a"
+                    },
+                    {
+                      "var": "event.data.b"
+                    }
+                  ]
+                }
+              },
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": false
+                  }
+                }
+              ]
+            },
+            {
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": "error"
+                  }
+                }
+              ]
+            }
+          ],
+          "PLAN": [
+            {
+              "guard": {
+                "in": [
+                  {
+                    "var": "event.data.a"
+                  },
+                  [
+                    "pro",
+                    "team"
+                  ]
+                ]
+              },
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": true
+                  }
+                }
+              ]
+            },
+            {
+              "guard": {
+                "!": {
+                  "in": [
+                    {
+                      "var": "event.data.a"
+                    },
+                    [
+                      "pro",
+                      "team"
+                    ]
+                  ]
+                }
+              },
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": false
+                  }
+                }
+              ]
+            },
+            {
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": "error"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "PLAN",
+        "data": {
+          "a": "pro"
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": true
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "PLAN",
+        "data": {
+          "a": "free"
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": false
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "IN",
+        "data": {
+          "a": 2,
+          "b": [
+            1,
+            2.0
+          ]
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": true
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "IN",
+        "data": {
+          "a": "ell",
+          "b": "hello"
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": true
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "IN",
+        "data": {
+          "a": "z",
+          "b": "hello"
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": false
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "IN",
+        "data": {
+          "a": 1,
+          "b": "123"
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": "error"
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "IN",
+        "data": {
+          "a": "x",
+          "b": null
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": "error"
+        }
+      }
+    }
+  ]
+}

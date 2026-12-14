@@ -1,0 +1,34 @@
+{
+  "name": "var paths must start with context or event",
+  "spec": [
+    "3.9",
+    "6"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "on": {
+          "NEXT": {
+            "target": "b",
+            "guard": {
+              "var": "user.age"
+            }
+          }
+        }
+      },
+      "b": {
+        "type": "final"
+      }
+    }
+  },
+  "expectIssues": [
+    {
+      "code": "invalid_pointer",
+      "path": "/states/a/on/NEXT/guard/var"
+    }
+  ]
+}

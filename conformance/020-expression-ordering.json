@@ -1,0 +1,480 @@
+{
+  "name": "ordering compares two numbers or two strings; < and <= take a between form",
+  "spec": [
+    "3.9"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "on": {
+          "LT": [
+            {
+              "guard": {
+                "<": [
+                  {
+                    "var": "event.data.a"
+                  },
+                  {
+                    "var": "event.data.b"
+                  }
+                ]
+              },
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": true
+                  }
+                }
+              ]
+            },
+            {
+              "guard": {
+                "!": {
+                  "<": [
+                    {
+                      "var": "event.data.a"
+                    },
+                    {
+                      "var": "event.data.b"
+                    }
+                  ]
+                }
+              },
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": false
+                  }
+                }
+              ]
+            },
+            {
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": "error"
+                  }
+                }
+              ]
+            }
+          ],
+          "LE": [
+            {
+              "guard": {
+                "<=": [
+                  {
+                    "var": "event.data.a"
+                  },
+                  {
+                    "var": "event.data.b"
+                  }
+                ]
+              },
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": true
+                  }
+                }
+              ]
+            },
+            {
+              "guard": {
+                "!": {
+                  "<=": [
+                    {
+                      "var": "event.data.a"
+                    },
+                    {
+                      "var": "event.data.b"
+                    }
+                  ]
+                }
+              },
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": false
+                  }
+                }
+              ]
+            },
+            {
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": "error"
+                  }
+                }
+              ]
+            }
+          ],
+          "GT": [
+            {
+              "guard": {
+                ">": [
+                  {
+                    "var": "event.data.a"
+                  },
+                  {
+                    "var": "event.data.b"
+                  }
+                ]
+              },
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": true
+                  }
+                }
+              ]
+            },
+            {
+              "guard": {
+                "!": {
+                  ">": [
+                    {
+                      "var": "event.data.a"
+                    },
+                    {
+                      "var": "event.data.b"
+                    }
+                  ]
+                }
+              },
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": false
+                  }
+                }
+              ]
+            },
+            {
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": "error"
+                  }
+                }
+              ]
+            }
+          ],
+          "GE": [
+            {
+              "guard": {
+                ">=": [
+                  {
+                    "var": "event.data.a"
+                  },
+                  {
+                    "var": "event.data.b"
+                  }
+                ]
+              },
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": true
+                  }
+                }
+              ]
+            },
+            {
+              "guard": {
+                "!": {
+                  ">=": [
+                    {
+                      "var": "event.data.a"
+                    },
+                    {
+                      "var": "event.data.b"
+                    }
+                  ]
+                }
+              },
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": false
+                  }
+                }
+              ]
+            },
+            {
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": "error"
+                  }
+                }
+              ]
+            }
+          ],
+          "BETWEEN": [
+            {
+              "guard": {
+                "<=": [
+                  1,
+                  {
+                    "var": "event.data.a"
+                  },
+                  10
+                ]
+              },
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": true
+                  }
+                }
+              ]
+            },
+            {
+              "guard": {
+                "!": {
+                  "<=": [
+                    1,
+                    {
+                      "var": "event.data.a"
+                    },
+                    10
+                  ]
+                }
+              },
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": false
+                  }
+                }
+              ]
+            },
+            {
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": "error"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "LT",
+        "data": {
+          "a": 1,
+          "b": 2
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": true
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "LT",
+        "data": {
+          "a": 2,
+          "b": 2
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": false
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "LE",
+        "data": {
+          "a": 2,
+          "b": 2
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": true
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "GT",
+        "data": {
+          "a": 3,
+          "b": 2.5
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": true
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "GE",
+        "data": {
+          "a": 2,
+          "b": 3
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": false
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "LT",
+        "data": {
+          "a": "apple",
+          "b": "banana"
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": true
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "LT",
+        "data": {
+          "a": "Z",
+          "b": "a"
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": true
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "BETWEEN",
+        "data": {
+          "a": 10
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": true
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "BETWEEN",
+        "data": {
+          "a": 11
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": false
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "LT",
+        "data": {
+          "a": "18",
+          "b": 18
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": "error"
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "LT",
+        "data": {
+          "b": 18
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": "error"
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "GT",
+        "data": {
+          "a": true,
+          "b": false
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": "error"
+        }
+      }
+    }
+  ]
+}

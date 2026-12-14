@@ -9,5 +9,6 @@ import 'json.dart';
 
 part 'definition.dart';
 part 'engine.dart';
+part 'expression.dart';
 part 'registry.dart';
 part 'snapshot.dart';

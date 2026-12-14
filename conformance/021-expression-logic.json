@@ -1,0 +1,344 @@
+{
+  "name": "and / or short-circuit and need booleans; ! also accepts a list",
+  "spec": [
+    "3.9"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "on": {
+          "AND": [
+            {
+              "guard": {
+                "and": [
+                  {
+                    "var": "event.data.a"
+                  },
+                  {
+                    "var": "event.data.b"
+                  }
+                ]
+              },
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": true
+                  }
+                }
+              ]
+            },
+            {
+              "guard": {
+                "!": {
+                  "and": [
+                    {
+                      "var": "event.data.a"
+                    },
+                    {
+                      "var": "event.data.b"
+                    }
+                  ]
+                }
+              },
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": false
+                  }
+                }
+              ]
+            },
+            {
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": "error"
+                  }
+                }
+              ]
+            }
+          ],
+          "OR": [
+            {
+              "guard": {
+                "or": [
+                  {
+                    "var": "event.data.a"
+                  },
+                  {
+                    "var": "event.data.b"
+                  }
+                ]
+              },
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": true
+                  }
+                }
+              ]
+            },
+            {
+              "guard": {
+                "!": {
+                  "or": [
+                    {
+                      "var": "event.data.a"
+                    },
+                    {
+                      "var": "event.data.b"
+                    }
+                  ]
+                }
+              },
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": false
+                  }
+                }
+              ]
+            },
+            {
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": "error"
+                  }
+                }
+              ]
+            }
+          ],
+          "NOT": [
+            {
+              "guard": {
+                "!": {
+                  "var": "event.data.a"
+                }
+              },
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": true
+                  }
+                }
+              ]
+            },
+            {
+              "guard": {
+                "!": {
+                  "!": {
+                    "var": "event.data.a"
+                  }
+                }
+              },
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": false
+                  }
+                }
+              ]
+            },
+            {
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": "error"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "AND",
+        "data": {
+          "a": true,
+          "b": true
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": true
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "AND",
+        "data": {
+          "a": true,
+          "b": false
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": false
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "AND",
+        "data": {
+          "a": false,
+          "b": "x"
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": false
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "AND",
+        "data": {
+          "a": true,
+          "b": "x"
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": "error"
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "OR",
+        "data": {
+          "a": false,
+          "b": true
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": true
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "OR",
+        "data": {
+          "a": true,
+          "b": 1
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": true
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "OR",
+        "data": {
+          "a": false,
+          "b": 1
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": "error"
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "NOT",
+        "data": {
+          "a": false
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": true
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "NOT",
+        "data": {
+          "a": []
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": true
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "NOT",
+        "data": {
+          "a": [
+            0
+          ]
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": false
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "NOT",
+        "data": {
+          "a": 0
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": "error"
+        }
+      }
+    }
+  ]
+}

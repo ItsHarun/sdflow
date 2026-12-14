@@ -1,0 +1,287 @@
+{
+  "name": "== and != compare same-typed scalars without coercion",
+  "spec": [
+    "3.9"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "on": {
+          "EQ": [
+            {
+              "guard": {
+                "==": [
+                  {
+                    "var": "event.data.a"
+                  },
+                  {
+                    "var": "event.data.b"
+                  }
+                ]
+              },
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": true
+                  }
+                }
+              ]
+            },
+            {
+              "guard": {
+                "!": {
+                  "==": [
+                    {
+                      "var": "event.data.a"
+                    },
+                    {
+                      "var": "event.data.b"
+                    }
+                  ]
+                }
+              },
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": false
+                  }
+                }
+              ]
+            },
+            {
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": "error"
+                  }
+                }
+              ]
+            }
+          ],
+          "NE": [
+            {
+              "guard": {
+                "!=": [
+                  {
+                    "var": "event.data.a"
+                  },
+                  {
+                    "var": "event.data.b"
+                  }
+                ]
+              },
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": true
+                  }
+                }
+              ]
+            },
+            {
+              "guard": {
+                "!": {
+                  "!=": [
+                    {
+                      "var": "event.data.a"
+                    },
+                    {
+                      "var": "event.data.b"
+                    }
+                  ]
+                }
+              },
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": false
+                  }
+                }
+              ]
+            },
+            {
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": "error"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "EQ",
+        "data": {
+          "a": 1,
+          "b": 1.0
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": true
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "EQ",
+        "data": {
+          "a": "x",
+          "b": "x"
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": true
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "EQ",
+        "data": {
+          "a": true,
+          "b": false
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": false
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "EQ",
+        "data": {
+          "a": null,
+          "b": 0
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": false
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "EQ",
+        "data": {
+          "b": null
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": true
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "NE",
+        "data": {
+          "a": 1,
+          "b": 2
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": true
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "NE",
+        "data": {
+          "a": null,
+          "b": "x"
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": true
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "EQ",
+        "data": {
+          "a": 1,
+          "b": "1"
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": "error"
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "NE",
+        "data": {
+          "a": 0,
+          "b": false
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": "error"
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "EQ",
+        "data": {
+          "a": [
+            1
+          ],
+          "b": [
+            1
+          ]
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": "error"
+        }
+      }
+    }
+  ]
+}

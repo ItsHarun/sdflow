@@ -1,0 +1,351 @@
+{
+  "name": "var reads dot paths; a missing path is null",
+  "spec": [
+    "3.9"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "on": {
+          "NESTED": [
+            {
+              "guard": {
+                "==": [
+                  {
+                    "var": "event.data.user.name"
+                  },
+                  "Ada"
+                ]
+              },
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": true
+                  }
+                }
+              ]
+            },
+            {
+              "guard": {
+                "!": {
+                  "==": [
+                    {
+                      "var": "event.data.user.name"
+                    },
+                    "Ada"
+                  ]
+                }
+              },
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": false
+                  }
+                }
+              ]
+            },
+            {
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": "error"
+                  }
+                }
+              ]
+            }
+          ],
+          "INDEX": [
+            {
+              "guard": {
+                "==": [
+                  {
+                    "var": "event.data.items.1"
+                  },
+                  20
+                ]
+              },
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": true
+                  }
+                }
+              ]
+            },
+            {
+              "guard": {
+                "!": {
+                  "==": [
+                    {
+                      "var": "event.data.items.1"
+                    },
+                    20
+                  ]
+                }
+              },
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": false
+                  }
+                }
+              ]
+            },
+            {
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": "error"
+                  }
+                }
+              ]
+            }
+          ],
+          "ABSENT": [
+            {
+              "guard": {
+                "==": [
+                  {
+                    "var": "event.data.nope.deeper"
+                  },
+                  null
+                ]
+              },
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": true
+                  }
+                }
+              ]
+            },
+            {
+              "guard": {
+                "!": {
+                  "==": [
+                    {
+                      "var": "event.data.nope.deeper"
+                    },
+                    null
+                  ]
+                }
+              },
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": false
+                  }
+                }
+              ]
+            },
+            {
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": "error"
+                  }
+                }
+              ]
+            }
+          ],
+          "BOOL": [
+            {
+              "guard": {
+                "var": "event.data.flag"
+              },
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": true
+                  }
+                }
+              ]
+            },
+            {
+              "guard": {
+                "!": {
+                  "var": "event.data.flag"
+                }
+              },
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": false
+                  }
+                }
+              ]
+            },
+            {
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/result",
+                    "value": "error"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "NESTED",
+        "data": {
+          "user": {
+            "name": "Ada"
+          }
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": true
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "NESTED",
+        "data": {
+          "user": {}
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": false
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "INDEX",
+        "data": {
+          "items": [
+            10,
+            20
+          ]
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": true
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "INDEX",
+        "data": {
+          "items": [
+            10
+          ]
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": false
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "ABSENT",
+        "data": {}
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": true
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "BOOL",
+        "data": {
+          "flag": true
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": true
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "BOOL",
+        "data": {
+          "flag": false
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": false
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "BOOL",
+        "data": {
+          "flag": "yes"
+        }
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": "error"
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "BOOL",
+        "data": {}
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "result": "error"
+        }
+      }
+    }
+  ]
+}

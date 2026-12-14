@@ -1,0 +1,42 @@
+{
+  "name": "unknown expression operators are rejected",
+  "spec": [
+    "3.9",
+    "6"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "on": {
+          "NEXT": {
+            "target": "b",
+            "guard": {
+              "and": [
+                true,
+                {
+                  "cat": [
+                    "a",
+                    "b"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      },
+      "b": {
+        "type": "final"
+      }
+    }
+  },
+  "expectIssues": [
+    {
+      "code": "unknown_operator",
+      "path": "/states/a/on/NEXT/guard/and/1/cat"
+    }
+  ]
+}

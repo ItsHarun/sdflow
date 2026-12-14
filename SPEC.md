@@ -1,7 +1,7 @@
-# sdflow — v0.1 Core Specification
+# sdflow — Core Specification
 
 > `sdflow` = "server-driven flow".
-> Status: **v0.1** · Packages: `sdflow` (pure Dart, zero dependencies) and `sdflow_flutter` (§11) · Dart SDK `^3.6.0`
+> Status: **v0.2** (guard expressions, §3.9) · Packages: `sdflow` (pure Dart, zero dependencies) and `sdflow_flutter` (§11) · Dart SDK `^3.6.0`
 
 ---
 
@@ -31,19 +31,18 @@ v0.1 is the **pure-Dart engine only**: no Flutter, no rendering. It must be usab
 | Not in v0.1 | Planned |
 |---|---|
 | Flutter widgets, navigation, rendering | 0.2 (`sdflow_flutter`) |
-| Inline expressions in guards (`{"op": ...}`) | 0.3 |
 | Forms, field validation, data binding to widgets | 0.3 |
-| Nested (compound) and parallel states | 0.3+ |
-| Delayed transitions (`after`), history pseudo-states | 0.4+ |
-| Renderer adapters (Stac, genui/A2UI) | 0.4 |
-| CLI (`validate`, `simulate`, graph export) | 0.5 |
+| Nested (compound) and parallel states | 0.4+ |
+| Delayed transitions (`after`), history pseudo-states | 0.5+ |
+| Renderer adapters (Stac, genui/A2UI) | 0.5 |
+| CLI (`validate`, `simulate`, graph export) | 0.6 |
 
 ---
 
 ## 2. Design principles
 
 1. **XState-compatible shape.** Definitions follow the XState v5 JSON config shape (`id`, `initial`, `context`, `states`, `on`, `entry`, `exit`, `invoke`, `always`, `type: "final"`, `meta`). Guards, actions and services are **referenced by name**, never sent as code. sdflow-specific data lives in `meta` or in documented extension keys so a definition stays readable by XState tooling.
-2. **Data, not code.** The server can only *reference* behaviour the host app registered. No URLs, scripts or expressions execute in v0.1.
+2. **Data, not code.** The server can only *reference* behaviour the host app registered. No URLs or scripts execute. Guard expressions (§3.9) only compare values the flow already holds: no loops, functions, side effects or I/O, and their size is capped.
 3. **Deterministic.** Given the same definition, registry, snapshot and event, the engine always produces the same result (run-to-completion, one event at a time).
 4. **JSON-only state.** Context is a JSON value tree (`null`, `bool`, `num`, `String`, `List`, `Map<String, Object?>`). Paths use **JSON Pointer (RFC 6901)**.
 5. **Instance-scoped.** No singletons or global registries. Every engine gets its own registry.
@@ -156,7 +155,7 @@ Rules:
 | Key | Type | Meaning |
 |---|---|---|
 | `target` | string? | Target state key. Omitted ⇒ **internal transition**: run actions only, no exit/entry, no history push. |
-| `guard` | guard ref? | Transition is taken only if the guard returns `true`. |
+| `guard` | guard ref or expression? | Transition is taken only if the guard returns `true`. A string or an object with `type`/`params` is a registered guard (§3.5); anything else is an expression (§3.9). `null` means no guard. |
 | `actions` | action(s)? | Run between exit and entry. |
 | `reenter` | bool | If `target` == current state: `true` ⇒ exit + entry run again (and invoke restarts). Default `false`. |
 
@@ -214,6 +213,48 @@ All `from` / `input` / `output` pointers resolve against one read-only object:
 - `/context/...` — current context (after earlier actions in the same step, see §5.2).
 - `/event/...` — the event being processed. In `entry` actions and `invoke.input` this is the event that caused the entry.
 - A pointer that resolves to nothing yields `null` (not an error). Malformed pointers are load-time errors.
+
+### 3.9 Guard expressions
+
+A guard may be an expression in a **strict subset of [JSONLogic](https://jsonlogic.com)**:
+
+```json
+{ "target": "guardian", "guard": { "<": [{ "var": "context.age" }, 18] } }
+```
+
+Any expression sdflow accepts gives the same result in a standard JSONLogic library
+whenever sdflow reports no error. sdflow is stricter: where JSONLogic would coerce types,
+sdflow reports an error.
+
+**Shape.** An expression is a JSON literal (`null`, boolean, number, string), an array
+of expressions (evaluated element by element), or an object with **exactly one** key,
+the operator, whose value is the argument array. A single non-array value is one
+argument: `{"!": x}` ≡ `{"!": [x]}`. Expressions are evaluated against the scope (§3.8).
+
+| Operator | Arguments | Result |
+|---|---|---|
+| `var` | 1 dot path | The value at the path, or `null`. Paths start with `context` or `event`, e.g. `event.data.items.0`. A numeric segment indexes an array (no leading zeros). Reading through a string or number gives `null`. No default-value form. |
+| `missing` | 1+ dot paths | The list of paths whose value is `null`, absent or `""`. |
+| `==`, `!=` | 2 | Equality. If either side is `null`: true only when both are. Otherwise both must be booleans, both numbers or both strings. `1 == 1.0`. |
+| `<`, `<=` | 2 or 3 | `a < b`, or `a < b && b < c` (between). |
+| `>`, `>=` | 2 | `a > b`. |
+| (ordering) | | All numbers, or all strings (compared by UTF-16 code units). |
+| `and`, `or` | 1+ | Booleans only. Evaluated left to right, stopping at the first `false` (`and`) or `true` (`or`). |
+| `!` | 1 | A boolean, negated; or a list: `true` when it is empty, so `{"!": {"missing": [...]}}` reads "nothing is missing". |
+| `in` | 2 | A scalar in a list (an element equal to it, never a type error), or a string inside a string. |
+
+**At load** (`FlowDefinition.parse`), with the guard's path:
+
+- An unknown operator: `unknown_operator`. A wrong argument count: `invalid_arity`.
+- A `var` / `missing` argument that is not a dot path rooted at `context` or `event`: `invalid_pointer`.
+- An object with zero or several keys: `invalid_value`.
+- Literal types that can never work, e.g. `{"<": [{"var": "context.age"}, true]}`, or a
+  guard whose result is not a boolean (such as a bare `missing`): `type_mismatch`.
+- More than 256 nodes or nesting deeper than 32: `expression_too_large`, reported at the guard itself.
+
+**At runtime**, a value of the wrong type (`"18" < 18`, `and` on a string, a guard whose
+`var` holds a string) makes the guard **false** and reports `onError` with code
+`expression_failed`. The flow keeps running and the next candidate is tried.
 
 ---
 
@@ -402,6 +443,7 @@ For event `E` in state `S`:
 | Malformed JSON shape, unknown target, bad pointer, bad names | `parse` | `FlowDefinitionException` |
 | Unknown guard/action/service name | `FlowEngine(...)` | `FlowDefinitionException` |
 | Guard throws | runtime | treated as `false`, `onError` with code `guard_failed` |
+| Guard expression meets a value of the wrong type | runtime | treated as `false`, `onError` with code `expression_failed` |
 | Named action throws | runtime | remaining actions still run, `onError` with code `action_failed` |
 | Service returns a non-JSON value | runtime | handled as a service error with code `invalid_output` |
 | Service throws something other than `FlowServiceException` | runtime | service error with code `unknown` |
@@ -432,6 +474,10 @@ Each rule has a stable `code`. That makes them part of the public contract and t
 | `final_has_transitions` | A final state has `on`, `always` or `invoke` |
 | `output_on_non_final` | `output` set on an atomic state |
 | `builtin_params` | A built-in action has missing or invalid params |
+| `unknown_operator` | A guard expression uses an operator outside §3.9 |
+| `invalid_arity` | A guard expression operator has the wrong number of arguments |
+| `type_mismatch` | A guard expression can never type-check, or does not produce a boolean |
+| `expression_too_large` | A guard expression has more than 256 nodes or depth over 32 |
 | `unreachable_state` | **Warning** (reported in `definition.warnings`, not thrown) |
 | `no_final_state` | **Warning** |
 | `unknown_guard` / `unknown_action` / `unknown_service` | Engine construction only |
@@ -465,6 +511,9 @@ Location: `conformance/` at repo root, **language-neutral JSON**, so ports (Type
 ```
 sdflow/                       (repo root, pub workspace)
 ├─ SPEC.md                    (this file)
+├─ flow.schema.json           (JSON Schema 2020-12 for §3)
+├─ docs/rfcs/                 (design records, e.g. 0001 guard expressions)
+├─ tool/check_schema.py       (CI: the schema accepts every fixture)
 ├─ conformance/*.json         (language-neutral fixtures, §7)
 ├─ packages/sdflow/           (engine: pure Dart, no runtime dependencies)
 │  ├─ lib/sdflow.dart         (exports only)
@@ -478,7 +527,7 @@ Runtime dependencies of `sdflow`: **none**. Dev: `test`, `lints`.
 
 ---
 
-## 9. v0.1 release checklist
+## 9. Release checklist
 
 - [x] Every runtime error code in §5.7 and validation code in §6 is exercised by a conformance fixture or a unit test
 - [x] 100% of the public API has dartdoc (enforced by `public_member_api_docs`)
@@ -488,7 +537,7 @@ Runtime dependencies of `sdflow`: **none**. Dev: `test`, `lints`.
 - [x] Line coverage ≥ 90% on the engine (`lib/src/engine.dart`: 94%)
 - [x] README: quick start, XState relationship, and what sdflow is *not*
 - [x] CHANGELOG and LICENSE in place; version `0.1.0`; `pub publish --dry-run` passes
-- [ ] `flow.schema.json` (JSON Schema 2020-12 for §3), validated against every fixture: planned for 0.1.x
+- [x] `flow.schema.json` (JSON Schema 2020-12 for §3), validated against every fixture in CI (0.2)
 
 ---
 
@@ -500,13 +549,13 @@ Runtime dependencies of `sdflow`: **none**. Dev: `test`, `lints`.
 | D2 | License | BSD-3-Clause (Dart ecosystem norm) |
 | D3 | XState fidelity | Superset of XState's JSON shape; sdflow keys are additive |
 | D4 | Where event payload lives | `event.data` (avoids collisions with `type`) |
-| D5 | Does context roll back on BACK? | No in v0.1; revisit with forms in 0.3 |
+| D5 | Does context roll back on BACK? | No; revisit with forms in 0.3 |
 | D6 | Publisher | Verified publisher `harunrashid.dev` |
-| D7 | Expression language for 0.3 (CEL subset vs JSONLogic vs custom) | Open: decide with a spike |
+| D7 | Expression language | Strict JSONLogic subset (§3.9), shipped in 0.2. See [RFC 0001](docs/rfcs/0001-guard-expressions.md) |
 
 ---
 
-## 11. Flutter binding — `sdflow_flutter` (milestone 0.2)
+## 11. Flutter binding — `sdflow_flutter`
 
 A separate package. It holds no flow logic: it renders whatever the engine's snapshot
 says, and turns user navigation into engine events.

@@ -1,0 +1,52 @@
+{
+  "name": "an expression guard on always branches on context without app code",
+  "spec": [
+    "3.9",
+    "5.4"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "check",
+    "states": {
+      "check": {
+        "always": [
+          {
+            "target": "guardian",
+            "guard": {
+              "<": [
+                {
+                  "var": "context.age"
+                },
+                18
+              ]
+            }
+          },
+          {
+            "target": "adult"
+          }
+        ]
+      },
+      "guardian": {
+        "type": "final"
+      },
+      "adult": {
+        "type": "final"
+      }
+    }
+  },
+  "start": {
+    "input": {
+      "age": 17
+    }
+  },
+  "steps": [
+    {
+      "expect": {
+        "state": "guardian",
+        "status": "done"
+      }
+    }
+  ]
+}

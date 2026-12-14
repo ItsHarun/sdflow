@@ -1,3 +1,14 @@
+## 0.2.0
+
+- Guard expressions: a guard can be a strict subset of [JSONLogic](https://jsonlogic.com)
+  instead of a registered name, e.g. `{"<": [{"var": "context.age"}, 18]}`. Operators:
+  `var`, `missing`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `and`, `or`, `!`, `in` (SPEC §3.9).
+- Expressions are checked at load. New validation codes: `unknown_operator`,
+  `invalid_arity`, `type_mismatch` and `expression_too_large`.
+- A type mismatch at runtime makes the guard false and reports `expression_failed`.
+- `flow.schema.json`: a JSON Schema (2020-12) for definitions, checked in CI against
+  every conformance fixture.
+
 ## 0.1.0
 
 Initial release.

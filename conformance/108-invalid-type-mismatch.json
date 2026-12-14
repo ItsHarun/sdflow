@@ -1,0 +1,39 @@
+{
+  "name": "literal types are checked at load",
+  "spec": [
+    "3.9",
+    "6"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "on": {
+          "NEXT": {
+            "target": "b",
+            "guard": {
+              "<": [
+                {
+                  "var": "context.age"
+                },
+                true
+              ]
+            }
+          }
+        }
+      },
+      "b": {
+        "type": "final"
+      }
+    }
+  },
+  "expectIssues": [
+    {
+      "code": "type_mismatch",
+      "path": "/states/a/on/NEXT/guard/<"
+    }
+  ]
+}

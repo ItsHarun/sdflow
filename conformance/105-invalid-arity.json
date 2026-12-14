@@ -1,0 +1,38 @@
+{
+  "name": "operators are checked for their argument count",
+  "spec": [
+    "3.9",
+    "6"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "on": {
+          "NEXT": {
+            "target": "b",
+            "guard": {
+              ">": [
+                1,
+                2,
+                3
+              ]
+            }
+          }
+        }
+      },
+      "b": {
+        "type": "final"
+      }
+    }
+  },
+  "expectIssues": [
+    {
+      "code": "invalid_arity",
+      "path": "/states/a/on/NEXT/guard/>"
+    }
+  ]
+}

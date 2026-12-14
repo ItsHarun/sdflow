@@ -21,7 +21,11 @@ dart format --output=none --set-exit-if-changed .
 
 1. the SPEC.md update,
 2. a fixture in [`conformance/`](conformance) showing the rule (see its README for the format),
-3. the engine change that makes the fixture pass.
+3. the engine change that makes the fixture pass,
+4. if the definition format changed, [`flow.schema.json`](flow.schema.json). CI checks it
+   against every fixture: `pip install 'jsonschema>=4.18' && python3 tool/check_schema.py`.
+
+Larger design changes start as an RFC in [`docs/rfcs/`](docs/rfcs).
 
 Bug reports are most useful as a failing fixture: a definition, the events sent, and
 what you expected.

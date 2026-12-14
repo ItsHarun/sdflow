@@ -472,6 +472,85 @@ void main() {
     });
   });
 
+  group('guard expressions', () {
+    JsonMap guarded(Object? guard) => _flow({
+          'a': {
+            'on': {
+              'GO': [
+                {'target': 'b', 'guard': guard},
+                'c',
+              ],
+            },
+          },
+          'b': {'type': 'final'},
+          'c': {'type': 'final'},
+        });
+
+    List<FlowIssue> issuesOf(Object? guard) {
+      try {
+        FlowDefinition.parse(guarded(guard));
+        return const [];
+      } on FlowDefinitionException catch (e) {
+        return e.issues;
+      }
+    }
+
+    test('a runtime type mismatch fails the guard and reports it', () {
+      final observer = _Recorder();
+      final engine = FlowEngine(
+          FlowDefinition.parse(guarded({
+            '<': [
+              {'var': 'event.data.age'},
+              18,
+            ],
+          })),
+          registry: const FlowRegistry(),
+          observer: observer)
+        ..start()
+        ..send(const FlowEvent('GO', data: {'age': '17'}));
+      expect(engine.snapshot.state, 'c');
+      expect(observer.errors, ['expression_failed']);
+    });
+
+    test('an object with type or params is still a named guard', () {
+      expect(
+          issuesOf({'type': 'isVip', 'params': <String, Object?>{}}), isEmpty);
+      expect(
+          () => FlowEngine(FlowDefinition.parse(guarded({'type': 'isVip'})),
+              registry: const FlowRegistry()),
+          throwsA(isA<FlowDefinitionException>()
+              .having((e) => e.issues.single.code, 'code', 'unknown_guard')));
+    });
+
+    test('a null guard means no guard', () {
+      final engine = FlowEngine(FlowDefinition.parse(guarded(null)),
+          registry: const FlowRegistry())
+        ..start()
+        ..send(const FlowEvent('GO'));
+      expect(engine.snapshot.state, 'b');
+    });
+
+    test('load-time problems have their own codes', () {
+      String codeOf(Object? guard) => issuesOf(guard).single.code;
+      expect(codeOf({'==': 1, '!=': 2}), 'invalid_value');
+      expect(codeOf({'and': List.filled(300, true)}), 'expression_too_large');
+      expect(codeOf({'missing': <Object?>[]}), 'invalid_arity');
+      expect(codeOf({'var': 5}), 'invalid_pointer');
+      expect(codeOf({'var': 'context..age'}), 'invalid_pointer');
+      expect(
+          codeOf({
+            'missing': ['context.a']
+          }),
+          'type_mismatch');
+      expect(codeOf(42), 'type_mismatch');
+      expect(
+          codeOf({
+            'in': ['a', 1]
+          }),
+          'type_mismatch');
+    });
+  });
+
   group('JsonPointer', () {
     test('unescapes ~1 and ~0', () {
       final pointer = JsonPointer.tryParse('/a~1b/c~0d')!;

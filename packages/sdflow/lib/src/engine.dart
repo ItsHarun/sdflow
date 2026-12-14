@@ -348,10 +348,24 @@ final class FlowEngine {
 
   _Transition? _select(List<_Transition> candidates, FlowEvent event) {
     for (final t in candidates) {
-      final guard = t.guard;
-      if (guard == null || _passes(guard, event)) return t;
+      final passes = switch ((t.guard, t.condition)) {
+        (final guard?, _) => _passes(guard, event),
+        (_, final condition?) => _holds(condition, event),
+        _ => true,
+      };
+      if (passes) return t;
     }
     return null;
+  }
+
+  bool _holds(_Condition condition, FlowEvent event) {
+    try {
+      return condition.test(_scope(event));
+    } on _ExpressionError catch (error) {
+      _notify((o) => o.onError(FlowErrorInfo('expression_failed',
+          'guard at "${condition.path}" ${error.message}')));
+      return false;
+    }
   }
 
   bool _passes(_Ref guard, FlowEvent event) {

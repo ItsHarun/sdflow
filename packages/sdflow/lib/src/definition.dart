@@ -108,12 +108,14 @@ final class _Transition {
   _Transition({
     this.target,
     this.guard,
+    this.condition,
     this.actions = const [],
     this.reenter = false,
   });
 
   final String? target;
   final _Ref? guard;
+  final _Condition? condition;
   final List<_Ref> actions;
   final bool reenter;
 }
@@ -394,11 +396,19 @@ final class _Parser {
       _add('invalid_value', '$path/reenter', 'must be a boolean');
     }
     final rawGuard = raw['guard'];
+    // A name or {type, params} is a registered guard; anything else is an
+    // expression (SPEC §3.9).
+    final isRef = rawGuard is String ||
+        (rawGuard is JsonMap &&
+            (rawGuard.containsKey('type') || rawGuard.containsKey('params')));
     return _Transition(
       target: target is String ? target : null,
-      guard: rawGuard == null
-          ? null
-          : _ref(rawGuard, '$path/guard', _RefKind.guard),
+      guard: rawGuard != null && isRef
+          ? _ref(rawGuard, '$path/guard', _RefKind.guard)
+          : null,
+      condition: rawGuard != null && !isRef
+          ? _ExpressionCompiler(_add).compile(rawGuard, '$path/guard')
+          : null,
       actions: _refs(raw['actions'], '$path/actions'),
       reenter: reenter == true,
     );

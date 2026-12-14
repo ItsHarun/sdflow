@@ -161,7 +161,8 @@ final class _Recorder {
 
   static Iterable<String> _names(Object? node) => switch (node) {
         final String s => [s],
-        final JsonMap m => [m['type']! as String],
+        // Expressions (objects without a type) reference no names.
+        final JsonMap m when m['type'] is String => [m['type']! as String],
         final List<Object?> l => l.expand(_names),
         _ => const [],
       };

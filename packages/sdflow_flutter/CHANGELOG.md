@@ -1,3 +1,8 @@
+## 0.2.0
+
+- Requires `sdflow` 0.2.0, so flows rendered by `FlowNavigator` can use guard
+  expressions. No API changes.
+
 ## 0.1.0
 
 Initial release.

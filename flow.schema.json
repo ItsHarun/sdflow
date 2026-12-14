@@ -1,0 +1,155 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/ItsHarun/sdflow/main/flow.schema.json",
+  "title": "sdflow flow definition",
+  "description": "Shape of an sdflow definition (SPEC §3). The engine checks more than this schema can: targets, reachability and registry names.",
+  "type": "object",
+  "required": ["sdflow", "id", "version", "initial", "states"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "sdflow": { "const": 1 },
+    "id": { "type": "string", "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]*$" },
+    "version": { "type": "string" },
+    "initial": { "$ref": "#/$defs/stateKey" },
+    "context": { "type": "object" },
+    "states": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "$ref": "#/$defs/stateKey" },
+      "additionalProperties": { "$ref": "#/$defs/state" }
+    }
+  },
+  "$defs": {
+    "stateKey": { "type": "string", "pattern": "^[a-zA-Z][a-zA-Z0-9_]*$" },
+    "name": { "type": "string", "pattern": "^[a-zA-Z][a-zA-Z0-9_.]*$" },
+    "scopePointer": { "type": "string", "pattern": "^/(context|event)(/([^~]|~[01])*)*$" },
+    "state": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": { "enum": ["atomic", "final"] },
+        "on": {
+          "type": "object",
+          "propertyNames": { "type": "string", "pattern": "^[A-Z][A-Z0-9_.]*$" },
+          "additionalProperties": { "$ref": "#/$defs/transitions" }
+        },
+        "always": { "$ref": "#/$defs/transitions" },
+        "entry": { "$ref": "#/$defs/actions" },
+        "exit": { "$ref": "#/$defs/actions" },
+        "invoke": { "$ref": "#/$defs/invoke" },
+        "meta": {
+          "type": "object",
+          "properties": {
+            "view": { "type": "string" },
+            "history": { "type": "boolean" },
+            "back": { "type": "boolean" }
+          }
+        },
+        "output": { "$ref": "#/$defs/scopePointer" }
+      },
+      "if": { "properties": { "type": { "const": "final" } }, "required": ["type"] },
+      "then": { "not": { "anyOf": [{ "required": ["on"] }, { "required": ["always"] }, { "required": ["invoke"] }] } },
+      "else": { "not": { "required": ["output"] } }
+    },
+    "transitions": {
+      "anyOf": [
+        { "$ref": "#/$defs/transition" },
+        { "type": "array", "items": { "$ref": "#/$defs/transition" } }
+      ]
+    },
+    "transition": {
+      "anyOf": [
+        { "$ref": "#/$defs/stateKey" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "target": { "$ref": "#/$defs/stateKey" },
+            "guard": { "$ref": "#/$defs/guard" },
+            "actions": { "$ref": "#/$defs/actions" },
+            "reenter": { "type": "boolean" }
+          }
+        }
+      ]
+    },
+    "reference": {
+      "anyOf": [
+        { "$ref": "#/$defs/name" },
+        {
+          "type": "object",
+          "required": ["type"],
+          "additionalProperties": false,
+          "properties": { "type": { "$ref": "#/$defs/name" }, "params": { "type": "object" } }
+        }
+      ]
+    },
+    "actions": {
+      "anyOf": [
+        { "$ref": "#/$defs/reference" },
+        { "type": "array", "items": { "$ref": "#/$defs/reference" } }
+      ]
+    },
+    "guard": {
+      "description": "A registered guard (name or {type, params}) or an expression (SPEC §3.9).",
+      "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/reference" }, { "$ref": "#/$defs/expression" }]
+    },
+    "invoke": {
+      "type": "object",
+      "required": ["src"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string" },
+        "src": { "$ref": "#/$defs/name" },
+        "input": {
+          "type": "object",
+          "additionalProperties": {
+            "anyOf": [
+              { "$ref": "#/$defs/scopePointer" },
+              { "type": "object", "required": ["value"], "additionalProperties": false, "properties": { "value": true } }
+            ]
+          }
+        },
+        "onDone": { "$ref": "#/$defs/transitions" },
+        "onError": { "$ref": "#/$defs/transitions" }
+      }
+    },
+    "dotPath": { "type": "string", "pattern": "^(context|event)(\\.[^.]+)*$" },
+    "args": {
+      "description": "An operator's arguments: an array, or a single non-array argument.",
+      "anyOf": [
+        { "type": "array", "items": { "$ref": "#/$defs/expression" } },
+        { "not": { "type": "array" }, "$ref": "#/$defs/expression" }
+      ]
+    },
+    "expression": {
+      "anyOf": [
+        { "type": ["null", "boolean", "number", "string"] },
+        { "type": "array", "items": { "$ref": "#/$defs/expression" } },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "additionalProperties": false,
+          "properties": {
+            "var": { "anyOf": [{ "$ref": "#/$defs/dotPath" }, { "type": "array", "items": { "$ref": "#/$defs/dotPath" }, "minItems": 1, "maxItems": 1 }] },
+            "missing": { "anyOf": [{ "$ref": "#/$defs/dotPath" }, { "type": "array", "items": { "$ref": "#/$defs/dotPath" }, "minItems": 1 }] },
+            "==": { "$ref": "#/$defs/args2" },
+            "!=": { "$ref": "#/$defs/args2" },
+            "<": { "$ref": "#/$defs/args2or3" },
+            "<=": { "$ref": "#/$defs/args2or3" },
+            ">": { "$ref": "#/$defs/args2" },
+            ">=": { "$ref": "#/$defs/args2" },
+            "in": { "$ref": "#/$defs/args2" },
+            "and": { "$ref": "#/$defs/args1plus" },
+            "or": { "$ref": "#/$defs/args1plus" },
+            "!": { "allOf": [{ "$ref": "#/$defs/args" }, { "if": { "type": "array" }, "then": { "minItems": 1, "maxItems": 1 } }] }
+          }
+        }
+      ]
+    },
+    "args1plus": { "allOf": [{ "$ref": "#/$defs/args" }, { "if": { "type": "array" }, "then": { "minItems": 1 } }] },
+    "args2": { "type": "array", "items": { "$ref": "#/$defs/expression" }, "minItems": 2, "maxItems": 2 },
+    "args2or3": { "type": "array", "items": { "$ref": "#/$defs/expression" }, "minItems": 2, "maxItems": 3 }
+  }
+}
