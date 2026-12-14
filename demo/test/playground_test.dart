@@ -40,6 +40,14 @@ void main() {
     await _pump(tester);
     expect(find.text('How old are you?'), findsOneWidget);
 
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter your age'), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextField, 'Age'), '17.5');
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    expect(find.text('Use a whole number'), findsOneWidget);
+
     await tester.enterText(find.widgetWithText(TextField, 'Age'), '17');
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
@@ -49,7 +57,8 @@ void main() {
         find.widgetWithText(TextField, "Guardian's email"), 'no-at-sign');
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('SUBMIT ignored in "guardian"'),
+    expect(find.text("That doesn't look like an email"), findsOneWidget);
+    expect(find.textContaining('form in "guardian" rejected: email pattern'),
         findsAtLeastNWidgets(1));
 
     await tester.enterText(
@@ -72,7 +81,7 @@ void main() {
     await _edit(
         tester,
         presets.first.json
-            .replaceFirst('"target": "check"', '"target": "nowhere"'));
+            .replaceFirst('"target": "guardian"', '"target": "nowhere"'));
     expect(find.textContaining('unknown_target'), findsOneWidget);
     expect(find.textContaining('runs the last valid version'), findsOneWidget);
 

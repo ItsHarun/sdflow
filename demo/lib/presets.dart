@@ -18,41 +18,48 @@ const _ageGate = r'''{
       "meta": {
         "view": "form",
         "title": "How old are you?",
-        "body": "Under 18 adds a guardian step. That rule lives in this JSON, not in the app.",
-        "fields": [{ "name": "age", "label": "Age", "type": "number" }]
+        "body": "Under 18 adds a guardian step. That rule lives in this JSON, not in the app."
+      },
+      "form": {
+        "fields": {
+          "age": {
+            "type": "integer",
+            "title": "Age",
+            "required": true,
+            "minimum": 0,
+            "maximum": 130,
+            "bind": "/age",
+            "messages": { "required": "Enter your age", "type": "Use a whole number" }
+          }
+        }
       },
       "on": {
-        "SUBMIT": {
-          "guard": { "!": { "missing": ["event.data.age"] } },
-          "target": "check",
-          "actions": [
-            { "type": "assign", "params": { "path": "/age", "from": "/event/data/age" } }
-          ]
-        }
+        "SUBMIT": [
+          { "target": "guardian", "guard": { "<": [{ "var": "context.age" }, 18] } },
+          { "target": "welcome" }
+        ]
       }
-    },
-    "check": {
-      "always": [
-        { "target": "guardian", "guard": { "<": [{ "var": "context.age" }, 18] } },
-        { "target": "welcome" }
-      ]
     },
     "guardian": {
       "meta": {
         "view": "form",
         "title": "Your guardian's email",
-        "body": "We'll ask them to confirm.",
-        "fields": [{ "name": "email", "label": "Guardian's email", "type": "email" }]
+        "body": "We'll ask them to confirm."
       },
-      "on": {
-        "SUBMIT": {
-          "guard": { "in": ["@", { "var": "event.data.email" }] },
-          "target": "welcome",
-          "actions": [
-            { "type": "assign", "params": { "path": "/guardian", "from": "/event/data/email" } }
-          ]
+      "form": {
+        "fields": {
+          "email": {
+            "type": "string",
+            "title": "Guardian's email",
+            "required": true,
+            "pattern": "^[^@\\s]+@[^@\\s]+$",
+            "maxLength": 254,
+            "bind": "/guardian",
+            "messages": { "pattern": "That doesn't look like an email" }
+          }
         }
-      }
+      },
+      "on": { "SUBMIT": "welcome" }
     },
     "welcome": {
       "meta": {
@@ -80,24 +87,27 @@ const _signIn = r'''{
         "view": "form",
         "title": "Sign in",
         "body": "Any number works, except one containing 000: that one fails, to show onError.",
-        "fields": [{ "name": "phone", "label": "Phone number", "type": "phone" }],
         "submit": { "label": "Send code" }
       },
-      "on": {
-        "SUBMIT": {
-          "guard": { "!": { "missing": ["event.data.phone"] } },
-          "target": "route",
-          "actions": [
-            { "type": "assign", "params": { "path": "/phone", "from": "/event/data/phone" } }
-          ]
+      "form": {
+        "fields": {
+          "phone": {
+            "type": "string",
+            "title": "Phone number",
+            "required": true,
+            "pattern": "^\\+?[0-9 ]{7,15}$",
+            "maxLength": 16,
+            "bind": "/phone",
+            "messages": { "pattern": "Use 7 to 15 digits" }
+          }
         }
+      },
+      "on": {
+        "SUBMIT": [
+          { "target": "failing", "guard": { "in": ["000", { "var": "context.phone" }] } },
+          { "target": "sending" }
+        ]
       }
-    },
-    "route": {
-      "always": [
-        { "target": "failing", "guard": { "in": ["000", { "var": "context.phone" }] } },
-        { "target": "sending" }
-      ]
     },
     "sending": {
       "meta": { "view": "loading", "title": "Sending a code", "history": false },
@@ -116,8 +126,19 @@ const _signIn = r'''{
         "view": "form",
         "title": "Enter the code",
         "body": "It's 123456. Three wrong codes lock sign-in.",
-        "fields": [{ "name": "code", "label": "6-digit code" }],
         "submit": { "label": "Verify" }
+      },
+      "form": {
+        "fields": {
+          "code": {
+            "type": "string",
+            "title": "6-digit code",
+            "required": true,
+            "pattern": "^[0-9]{6}$",
+            "maxLength": 6,
+            "messages": { "pattern": "The code has 6 digits" }
+          }
+        }
       },
       "on": {
         "SUBMIT": [
@@ -180,16 +201,28 @@ const _feedback = r'''{
       "meta": {
         "view": "form",
         "title": "What went wrong?",
-        "fields": [{ "name": "reason", "label": "Tell us more" }],
         "submit": { "label": "Send" }
+      },
+      "form": {
+        "fields": {
+          "reason": {
+            "type": "string",
+            "title": "Tell us more",
+            "description": "Optional, up to 280 characters",
+            "maxLength": 280,
+            "bind": "/reason"
+          },
+          "contact": {
+            "type": "boolean",
+            "title": "You can contact me about this",
+            "bind": "/contact"
+          }
+        }
       },
       "on": {
         "SUBMIT": {
           "target": "thanks",
-          "actions": [
-            { "type": "assign", "params": { "path": "/reason", "from": "/event/data/reason" } },
-            { "type": "track", "params": { "name": "low_rating" } }
-          ]
+          "actions": [{ "type": "track", "params": { "name": "low_rating" } }]
         }
       }
     },

@@ -88,9 +88,11 @@ class _Screen extends StatelessWidget {
   }
 }
 
-/// `meta`: `title`, `body`, `fields: [{name, label, type, hint}]`,
-/// `submit: {label, event}`. Sends the field values as event data; a
-/// `number` field sends a number, or null when empty.
+/// Renders the state's `form` (SPEC §3.10): one input per field, labelled by
+/// its `title`, prefilled from context, with the engine's errors under it.
+/// `meta`: `title`, `body`, `submit: {label}`. Sends what was typed as is:
+/// numeric fields send a number when the text parses, else the text, so the
+/// engine reports a `type` error instead of the view guessing.
 class FormView extends StatefulWidget {
   const FormView({super.key, required this.step});
 
@@ -101,30 +103,50 @@ class FormView extends StatefulWidget {
 }
 
 class _FormViewState extends State<FormView> {
-  late final _fields = _list(widget.step.meta, 'fields');
-  late final _controllers = [for (final _ in _fields) TextEditingController()];
+  late final _fields = widget.step.form?.fields ?? const <FlowField>[];
+  late final _initial = widget.step.initialValues;
+  late final _controllers = {
+    for (final f in _fields)
+      if (f.type != 'boolean')
+        f.name: TextEditingController(text: _initial[f.name]?.toString()),
+  };
+  late final _checks = {
+    for (final f in _fields)
+      if (f.type == 'boolean') f.name: _initial[f.name] == true,
+  };
 
   @override
   void dispose() {
-    for (final c in _controllers) {
+    for (final c in _controllers.values) {
       c.dispose();
     }
     super.dispose();
   }
 
-  void _submit() {
-    final submit = _action(
-        widget.step.meta['submit'] is JsonMap
-            ? widget.step.meta['submit'] as JsonMap
-            : null,
-        event: 'SUBMIT');
-    widget.step.send(submit.event, {
-      ...submit.data,
-      for (var i = 0; i < _fields.length; i++)
-        _text(_fields[i], 'name') ?? 'field$i': _fields[i]['type'] == 'number'
-            ? num.tryParse(_controllers[i].text.trim())
-            : _controllers[i].text,
-    });
+  Object? _value(FlowField field) {
+    if (field.type == 'boolean') return _checks[field.name];
+    final text = _controllers[field.name]!.text;
+    if (field.type == 'string') return text;
+    final trimmed = text.trim();
+    return trimmed.isEmpty ? null : num.tryParse(trimmed) ?? text;
+  }
+
+  void _submit() => widget.step.send(widget.step.form?.event ?? 'SUBMIT',
+      {for (final f in _fields) f.name: _value(f)});
+
+  String? _error(String field) {
+    final error = widget.step.formErrors[field];
+    return error == null ? null : error.message ?? 'Invalid (${error.code})';
+  }
+
+  Widget? _subtitle(BuildContext context, FlowField field) {
+    final error = _error(field.name);
+    final text = error ?? field.description;
+    if (text == null) return null;
+    return Text(text,
+        style: error == null
+            ? null
+            : TextStyle(color: Theme.of(context).colorScheme.error));
   }
 
   @override
@@ -132,34 +154,47 @@ class _FormViewState extends State<FormView> {
     final meta = widget.step.meta;
     final submit =
         _action(meta['submit'] is JsonMap ? meta['submit'] as JsonMap : null);
+    final formError = _error('');
+    final last = _fields.lastOrNull;
     return _Screen(
       step: widget.step,
       title: _text(meta, 'title'),
       body: _text(meta, 'body'),
       bottom: FilledButton(onPressed: _submit, child: Text(submit.label)),
       children: [
-        for (var i = 0; i < _fields.length; i++)
+        for (final field in _fields)
           Padding(
             padding: const EdgeInsets.only(bottom: Ds.s4),
-            child: TextField(
-              controller: _controllers[i],
-              keyboardType: switch (_fields[i]['type']) {
-                'number' => TextInputType.number,
-                'email' => TextInputType.emailAddress,
-                'phone' => TextInputType.phone,
-                _ => TextInputType.text,
-              },
-              textInputAction: i == _fields.length - 1
-                  ? TextInputAction.done
-                  : TextInputAction.next,
-              onSubmitted: i == _fields.length - 1 ? (_) => _submit() : null,
-              decoration: InputDecoration(
-                labelText:
-                    _text(_fields[i], 'label') ?? _text(_fields[i], 'name'),
-                hintText: _text(_fields[i], 'hint'),
-              ),
-            ),
+            child: field.type == 'boolean'
+                ? CheckboxListTile(
+                    value: _checks[field.name],
+                    onChanged: (v) =>
+                        setState(() => _checks[field.name] = v ?? false),
+                    title: Text(field.title ?? field.name),
+                    subtitle: _subtitle(context, field),
+                    controlAffinity: ListTileControlAffinity.leading,
+                    contentPadding: EdgeInsets.zero,
+                  )
+                : TextField(
+                    controller: _controllers[field.name],
+                    keyboardType: field.type == 'string'
+                        ? TextInputType.text
+                        : const TextInputType.numberWithOptions(
+                            signed: true, decimal: true),
+                    textInputAction: field == last
+                        ? TextInputAction.done
+                        : TextInputAction.next,
+                    onSubmitted: field == last ? (_) => _submit() : null,
+                    decoration: InputDecoration(
+                      labelText: field.title ?? field.name,
+                      helperText: field.description,
+                      errorText: _error(field.name),
+                    ),
+                  ),
           ),
+        if (formError != null)
+          Text(formError,
+              style: TextStyle(color: Theme.of(context).colorScheme.error)),
       ],
     );
   }

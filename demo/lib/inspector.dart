@@ -35,6 +35,15 @@ class FlowLog extends FlowObserver with ChangeNotifier {
       '${event.type} ignored in "$state": no transition matched');
 
   @override
+  void onFormInvalid(String state, Map<String, FieldError> errors) => add(
+      LogKind.ignored,
+      'form in "$state" rejected: '
+      '${[
+        for (final e in errors.entries)
+          '${e.key.isEmpty ? 'rule' : e.key} ${e.value.code}'
+      ].join(', ')}');
+
+  @override
   void onInvokeStart(String invokeId, JsonMap input) =>
       add(LogKind.service, '$invokeId started ${_json(input)}');
 
