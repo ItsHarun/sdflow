@@ -30,8 +30,8 @@ jobs:
       - name: Tag, release and publish new versions
         run: |
           set -euo pipefail
-          # Order matters: sdflow_flutter depends on the sdflow version beside it.
-          for pkg in sdflow sdflow_flutter; do
+          # Order matters: each package depends on the ones before it.
+          for pkg in sdflow sdflow_flutter sdflow_a2ui; do
             version=$(sed -n 's/^version: *//p' "packages/$pkg/pubspec.yaml")
             tag="$pkg-v$version"
             if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
@@ -44,9 +44,17 @@ jobs:
             if [ -z "$notes" ]; then
               echo "::error::packages/$pkg/CHANGELOG.md has no '## $version' entry"; exit 1
             fi
+            # pub.dev enables automated publishing per package, and only once the
+            # package exists, so a package's first version is published by hand.
+            new=false
+            curl -sf "https://pub.dev/api/packages/$pkg" >/dev/null || new=true
             git tag "$tag" "$SHA"
             git push origin "$tag"
             gh release create "$tag" --verify-tag --title "$pkg $version" --notes "$notes"
+            if $new; then
+              echo "::warning::$pkg is not on pub.dev yet. Publish $version by hand from packages/$pkg, then enable automated publishing for tag pattern '$pkg-v{{version}}'."
+              continue
+            fi
             # A tag pushed with GITHUB_TOKEN starts no workflow, so dispatch publish
             # on the tag; pub.dev accepts workflow_dispatch runs on a tag ref.
             gh workflow run publish.yaml --ref "$tag"

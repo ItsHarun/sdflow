@@ -6,6 +6,7 @@ on:
     tags:
       - 'sdflow-v[0-9]*'
       - 'sdflow_flutter-v[0-9]*'
+      - 'sdflow_a2ui-v[0-9]*'
   workflow_dispatch:
 
 jobs:
@@ -27,6 +28,7 @@ jobs:
           version=$(sed -n 's/^version: *//p' "packages/$PACKAGE/pubspec.yaml")
           test "$GITHUB_REF_NAME" = "$PACKAGE-v$version" || { echo "::error::$GITHUB_REF_NAME does not match version $version"; exit 1; }
       - run: flutter pub get
+        working-directory: packages/${{ env.PACKAGE }}
       - run: flutter pub publish --dry-run
         working-directory: packages/${{ env.PACKAGE }}
       - uses: dart-lang/setup-dart@v1 # configures the short-lived OIDC token for pub.dev

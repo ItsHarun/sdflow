@@ -2,6 +2,8 @@ name: ci
 on:
   push:
   pull_request:
+  schedule:
+    - cron: '0 6 * * 1' # Mondays: try sdflow_a2ui against the newest a2ui packages
 
 jobs:
   test:
@@ -14,6 +16,7 @@ jobs:
             version: 3.27.0 # lowest supported: Dart 3.6
           - channel: stable
           - channel: beta
+    if: github.event_name != 'schedule'
     name: test (${{ matrix.version || matrix.channel }})
     steps:
       - uses: actions/checkout@v4
@@ -21,17 +24,56 @@ jobs:
         with:
           channel: ${{ matrix.channel }}
           flutter-version: ${{ matrix.version }}
+      # The workspace only: sdflow_a2ui and demo need Flutter 3.47 (job below).
       - run: flutter pub get
-      - run: dart format --output=none --set-exit-if-changed .
-      - run: flutter analyze --fatal-infos
+      - run: dart format --output=none --set-exit-if-changed packages/sdflow packages/sdflow_flutter
+      - run: flutter analyze --fatal-infos packages/sdflow packages/sdflow_flutter
       - run: dart test
         working-directory: packages/sdflow
       - run: flutter test
         working-directory: packages/sdflow_flutter
+
+  a2ui:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        dir: [packages/sdflow_a2ui, demo]
+    name: test (${{ matrix.dir }}, stable)
+    defaults:
+      run:
+        working-directory: ${{ matrix.dir }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get
+      - run: dart format --output=none --set-exit-if-changed .
+      - run: flutter analyze --fatal-infos
       - run: flutter test
-        working-directory: demo
+
+  a2ui-latest:
+    # a2ui_flutter is 0.x and each minor is outside sdflow_a2ui's constraint. This
+    # fails when a new one breaks the adapter, and passes when a release that
+    # widens the constraint would be safe.
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/sdflow_a2ui
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub upgrade --major-versions a2ui_core a2ui_flutter
+      - run: flutter analyze --fatal-infos
+      - run: flutter test
 
   schema:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

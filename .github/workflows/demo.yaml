@@ -26,6 +26,7 @@ jobs:
         with:
           channel: stable
       - run: flutter pub get
+        working-directory: demo
       - run: flutter build web --release --base-href /sdflow/
         working-directory: demo
       - uses: actions/upload-pages-artifact@v3

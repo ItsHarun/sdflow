@@ -15,6 +15,9 @@ dart format --output=none --set-exit-if-changed .
 (cd packages/sdflow_flutter && flutter test)
 ```
 
+`packages/sdflow_a2ui` and `demo` are outside the workspace because they need Flutter 3.47
+(`a2ui_flutter` does). In each: `flutter pub get`, then analyze, format and test as above.
+
 ## Changing behaviour
 
 [SPEC.md](SPEC.md) is the source of truth. A behaviour change needs, in one pull request:
