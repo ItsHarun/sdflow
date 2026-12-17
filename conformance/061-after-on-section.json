@@ -1,0 +1,67 @@
+{
+  "name": "a section's timer keeps running while the flow moves between its children",
+  "spec": [
+    "3.12",
+    "3.11",
+    "5.8"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "sec",
+    "states": {
+      "sec": {
+        "initial": "a",
+        "after": {
+          "5000": "expired"
+        },
+        "states": {
+          "a": {
+            "on": {
+              "NEXT": "b"
+            }
+          },
+          "b": {}
+        }
+      },
+      "expired": {
+        "on": {
+          "END": "done"
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "steps": [
+    {
+      "advance": 3000,
+      "expect": {
+        "state": "a"
+      }
+    },
+    {
+      "send": {
+        "type": "NEXT"
+      },
+      "expect": {
+        "state": "b",
+        "timers": [
+          {
+            "state": "sec",
+            "delay": 5000
+          }
+        ]
+      }
+    },
+    {
+      "advance": 2000,
+      "expect": {
+        "state": "expired",
+        "timers": []
+      }
+    }
+  ]
+}

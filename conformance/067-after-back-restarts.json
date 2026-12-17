@@ -1,0 +1,74 @@
+{
+  "name": "returning to a state through BACK starts its timers again",
+  "spec": [
+    "3.12",
+    "5.6"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "after": {
+          "1000": "late"
+        },
+        "on": {
+          "NEXT": "b"
+        }
+      },
+      "b": {
+        "on": {
+          "END": "done"
+        }
+      },
+      "late": {
+        "on": {
+          "END": "done"
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "steps": [
+    {
+      "advance": 800
+    },
+    {
+      "send": {
+        "type": "NEXT"
+      },
+      "expect": {
+        "state": "b",
+        "timers": []
+      }
+    },
+    {
+      "back": true,
+      "expect": {
+        "state": "a",
+        "timers": [
+          {
+            "state": "a",
+            "delay": 1000
+          }
+        ]
+      }
+    },
+    {
+      "advance": 800,
+      "expect": {
+        "state": "a"
+      }
+    },
+    {
+      "advance": 200,
+      "expect": {
+        "state": "late"
+      }
+    }
+  ]
+}

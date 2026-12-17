@@ -1,7 +1,7 @@
 # sdflow — Core Specification
 
 > `sdflow` = "server-driven flow".
-> Status: **v0.4** (nested states, §3.11; forms, §3.10; guard expressions, §3.9) · Packages: `sdflow` (pure Dart, zero dependencies) and `sdflow_flutter` (§11) · Dart SDK `^3.6.0`
+> Status: **v0.5** (delayed transitions, §3.12; nested states, §3.11; forms, §3.10; guard expressions, §3.9) · Packages: `sdflow` (pure Dart, zero dependencies) and `sdflow_flutter` (§11) · Dart SDK `^3.6.0`
 
 ---
 
@@ -35,9 +35,10 @@ v0.1 is the **pure-Dart engine only**: no Flutter, no rendering. It must be usab
 | Multi-select fields (`type: array`) | 0.3.x |
 | Nested (compound) states | ✅ 0.4 (§3.11) |
 | Parallel states | Not scheduled |
-| Delayed transitions (`after`), history pseudo-states | 0.5+ |
-| Renderer adapters (Stac, genui/A2UI) | 0.5 |
-| CLI (`validate`, `simulate`, graph export) | 0.6 |
+| Delayed transitions (`after`) | ✅ 0.5 (§3.12) |
+| History pseudo-states | Later |
+| Renderer adapters (Stac, genui/A2UI) | 0.6 |
+| CLI (`validate`, `simulate`, graph export) | 0.7 |
 
 ---
 
@@ -141,6 +142,7 @@ Unknown top-level keys are **errors** (catches typos); unknown keys inside `meta
 | `onDone` | transition(s) | **Compound states only.** Taken when a `final` child is entered (§3.11). |
 | `on` | map event → transition(s) | Event transitions. Value is one transition or an ordered list. |
 | `always` | transition(s) | Eventless transitions, checked on entry (§5.4). |
+| `after` | map delay → transition(s) | Delayed transitions (§3.12). Not on final states. |
 | `entry` / `exit` | action(s) | Run on entering / leaving. |
 | `invoke` | invoke | Async service started on entry (§5.5). Max one per state. Atomic states only. |
 | `form` | form | Fields checked when the form's event arrives (§3.10). Atomic states only. |
@@ -148,7 +150,7 @@ Unknown top-level keys are **errors** (catches typos); unknown keys inside `meta
 | `output` | JSON Pointer | **Final states only.** The flow's output (top-level final), or the `/event/output` of the parent's `onDone` (nested final). |
 
 Rules:
-- A `final` state must not have `on`, `always`, `invoke` or `states`.
+- A `final` state must not have `on`, `always`, `after`, `invoke` or `states`.
 - State keys: `^[a-zA-Z][a-zA-Z0-9_]*$`, **unique across the whole definition** at every depth.
 - Event names: `^[A-Z][A-Z0-9_.]*$`. Names starting with `sdflow.` are reserved. `BACK` is allowed but has special meaning (§5.6).
 
@@ -371,6 +373,30 @@ A state with `states` is a **compound state**: a section of the flow. See
 
 ---
 
+### 3.12 Delayed transitions
+
+A non-final state may have `after`: transitions taken when the state has been active
+for a delay. See [RFC 0004](docs/rfcs/0004-delayed-transitions.md) for the reasoning.
+
+```json
+"otp": {
+  "after": {
+    "30000":  { "actions": [{ "type": "assign", "params": { "path": "/canResend", "value": true } }] },
+    "300000": "expired"
+  },
+  "on": { "VERIFY": "verifying" }
+}
+```
+
+- A delay is a positive whole number of milliseconds written as a string, `"1"` to
+  `"2147483647"` (about 24.8 days), with no leading zeros.
+- The value is ordinary transition(s) (§3.4): guarded lists, internal (targetless)
+  transitions and `reenter` all work. Atomic and compound states may have `after`.
+- Timers start when the state is entered and are cancelled when it is exited, so a
+  timer never outlives its state (§5.8). They do not repeat.
+- `snapshot.timers` lists the running timers with their due times, so a restored flow
+  keeps its deadlines and views can draw countdowns.
+
 ## 4. Public Dart API
 
 All types are exported from `package:sdflow/sdflow.dart`. Everything else is `src/` and private.
@@ -452,12 +478,14 @@ final class FlowServiceException implements Exception {
 final class FlowEngine {
   /// Validates every guard/action/service name against [registry].
   /// Throws [FlowDefinitionException] (codes: unknown_guard, unknown_action, unknown_service).
-  FlowEngine(FlowDefinition definition, {required FlowRegistry registry, FlowObserver? observer});
+  /// [now] is the clock for delayed transitions (§3.12); default: system clock, UTC.
+  FlowEngine(FlowDefinition definition, {required FlowRegistry registry, FlowObserver? observer,
+      DateTime Function() now});
 
   /// Rebuilds an engine from a snapshot. Throws [FlowRestoreException] if
   /// snapshot.flowId/flowVersion do not match [definition].
   factory FlowEngine.restore(FlowDefinition definition, FlowSnapshot snapshot,
-      {required FlowRegistry registry, FlowObserver? observer});
+      {required FlowRegistry registry, FlowObserver? observer, DateTime Function() now});
 
   /// Enters the initial state. [input] is deep-merged over definition.context.
   /// StateError if already started.
@@ -473,7 +501,7 @@ final class FlowEngine {
 
   FlowSnapshot get snapshot;            // current, immutable
   Stream<FlowSnapshot> get changes;     // broadcast; emits after each completed macrostep
-  Future<void> get settled;             // completes when no invoke is in flight
+  Future<void> get settled;             // completes when no invoke is in flight (does not wait for timers)
 
   void dispose();                       // cancels in-flight invokes, closes [changes]
 }
@@ -503,9 +531,16 @@ final class FlowSnapshot {
   final FlowErrorInfo? error;     // set when status == error
   final JsonMap? meta;            // current state's meta, for renderers
   final Map<String, FieldError> formErrors; // last rejected submit (§3.10), else empty
+  final List<FlowTimer> timers;   // running delayed transitions (§3.12), in firing order
 
   JsonMap toJson();
   factory FlowSnapshot.fromJson(JsonMap json);
+}
+
+final class FlowTimer {
+  final String state;   // the state whose `after` entry this is
+  final int delay;      // milliseconds, as in the definition
+  final DateTime due;   // UTC; JSON: ISO 8601
 }
 ```
 
@@ -555,6 +590,9 @@ last one is compound, its `initial` child. The last one, `L`, is a leaf.
 5. Evaluate eventless transitions (§5.4). If one is taken, `L.invoke` does **not** start.
 6. Else if `L.invoke`: resolve input, start the service (§5.5).
 
+Timers (§5.8) start for each entered state in step 2's order, after its entry actions;
+a state exited again in the same macrostep cancels them, so it ends with none.
+
 ### 5.4 Eventless transitions
 - Checked on entry, and again after every internal transition (its actions may have changed context): the leaf's `always` first, then each containing compound state's, innermost first. The `always` of a state is its source.
 - First passing candidate wins. If none pass, the state stays (`always` is not an error).
@@ -597,6 +635,28 @@ last one is compound, its `initial` child. The last one, `L`, is a leaf.
 
 Once status is `done` or `error`, `send` is ignored and reported via `onUnhandled`.
 
+### 5.8 Delayed transitions
+1. **Start.** Entering a state starts one timer per `after` delay, due at now + delay.
+   States entered together start theirs outermost first, shorter delays first.
+2. **Cancel.** Exiting a state cancels its timers. A transition that keeps the state
+   active (internal, or an ancestor's transition to a descendant) leaves them running;
+   `reenter` restarts them. A timer of an earlier entry is discarded, never processed.
+   Failing (status `error`) or `dispose` cancels every timer.
+3. **Fire.** When a timer is due, the engine queues `sdflow.after.<delay>.<state>`.
+   Candidates come only from that state's `after[delay]`, with that state as the source;
+   the transition is then taken as in §5.2 steps 2–6. If no guard passes: `onUnhandled`,
+   and the timer is done.
+4. **Order.** Timers due at the same moment fire in start order (rule 1), each as its own
+   macrostep, so an earlier one can exit a state and cancel a later one.
+5. **History.** A delayed transition is an event transition: leaving a leaf through one
+   pushes it (§5.6), unless `meta.history` is `false`.
+6. **Snapshots and restore.** `timers` holds each running timer's `state`, `delay` and
+   `due` (UTC), in firing order. On restore each is scheduled for the time it has left;
+   those already due fire at once, in order. A snapshot without `timers` (0.4 or older)
+   starts the active states' timers afresh. A timer for a state that is not active, or
+   a delay the state does not have, is a `FlowRestoreException`.
+7. **`settled`** does not wait for timers.
+
 ---
 
 ## 6. Validation rules (load time)
@@ -606,7 +666,7 @@ Each rule has a stable `code`. That makes them part of the public contract and t
 | Code | Rule |
 |---|---|
 | `unsupported_version` | `sdflow` ≠ 1 |
-| `invalid_value` | Wrong JSON type, or a value outside the allowed set (e.g. `type: "middle"`). Forms: a keyword for another field type, `minimum` > `maximum`, a rule naming an unknown field, `form` on a final state. Nesting: `type: "atomic"` with `states`, `invoke` or `form` on a compound state, `initial` or `onDone` on a non-compound state |
+| `invalid_value` | Wrong JSON type, or a value outside the allowed set (e.g. `type: "middle"`, an `after` delay of `"0"` or `"1s"`). Forms: a keyword for another field type, `minimum` > `maximum`, a rule naming an unknown field, `form` on a final state. Nesting: `type: "atomic"` with `states`, `invoke` or `form` on a compound state, `initial` or `onDone` on a non-compound state |
 | `missing_field` | A required key is absent (including `initial` on a compound state) |
 | `duplicate_state` | A state key is used more than once, at any depth |
 | `unknown_field` | Unknown key outside `meta` / `params` (including unknown field keywords and `messages` codes) |
@@ -615,7 +675,7 @@ Each rule has a stable `code`. That makes them part of the public contract and t
 | `unknown_initial` | The top-level `initial` is not a top-level state, or a compound state's `initial` is not one of its children |
 | `unknown_target` | A transition target is not a state key |
 | `invalid_pointer` | Not a valid RFC 6901 pointer, or wrong root (`/context` or `/event`) |
-| `final_has_transitions` | A final state has `on`, `always`, `invoke` or `states` |
+| `final_has_transitions` | A final state has `on`, `always`, `after`, `invoke` or `states` |
 | `output_on_non_final` | `output` set on an atomic state |
 | `builtin_params` | A built-in action has missing or invalid params |
 | `unknown_operator` | A guard expression uses an operator outside §3.9 |
@@ -648,7 +708,8 @@ Location: `conformance/` at repo root, **language-neutral JSON**, so ports (Type
 ```
 
 - `registry` uses **stub semantics**: a guard maps to a fixed bool, a service maps to `{ "resolve": json }` or `{ "reject": { "code": "..." } }`, and actions are recorded calls.
-- An expect can assert `state`, `status`, `context` (deep equal), `history`, `output`, `formErrors`, `actionsCalled` (ordered names) or `issues` (for definitions that should fail validation, by `code` + `path`).
+- An expect can assert `state`, `status`, `context` (deep equal), `history`, `output`, `formErrors`, `timers`, `actionsCalled` (ordered names) or `issues` (for definitions that should fail validation, by `code` + `path`).
+- Fixtures run on a **virtual clock**: an `{"advance": ms}` step moves it forward, firing due timers in order.
 - Target for v0.1: **at least one fixture for every normative rule in §5 and every code in §6.**
 
 ---
@@ -688,6 +749,7 @@ Runtime dependencies of `sdflow`: **none**. Dev: `test`, `lints`.
 - [x] `flow.schema.json` (JSON Schema 2020-12 for §3), validated against every fixture in CI (0.2)
 - [x] Forms (§3.10): every field and rule error code and every form load code covered by a fixture or unit test (0.3)
 - [x] Nested states (§3.11): every rule in §5.2–§5.6 that changed and every new load code covered by a fixture or unit test (0.4)
+- [x] Delayed transitions (§3.12): every rule in §5.8 and every new load code covered by a fixture or unit test (0.5)
 
 ---
 
@@ -704,6 +766,7 @@ Runtime dependencies of `sdflow`: **none**. Dev: `test`, `lints`.
 | D7 | Expression language | Strict JSONLogic subset (§3.9), shipped in 0.2. See [RFC 0001](docs/rfcs/0001-guard-expressions.md) |
 | D8 | Forms | A `form` state key with a JSON Schema-style field subset, checked by the engine (§3.10), shipped in 0.3. See [RFC 0002](docs/rfcs/0002-forms.md) |
 | D9 | Nested states | Compound states with globally unique keys, bubbling events and `onDone` (§3.11), shipped in 0.4; parallel states not scheduled. See [RFC 0003](docs/rfcs/0003-nested-states.md) |
+| D10 | Delayed transitions | `after` with literal millisecond delays; snapshots keep due times so deadlines survive a restart (§3.12), shipped in 0.5. See [RFC 0004](docs/rfcs/0004-delayed-transitions.md) |
 
 ---
 
@@ -735,6 +798,7 @@ final class FlowStep {            // what a view sees; also FlowStep.of(context)
   JsonMap get context;
   JsonMap get meta;               // this state's meta (not the current state's)
   List<String> get path;          // sections this state is in, outermost first, then the state
+  List<FlowTimer> get timers;     // running timers of this state and its sections, while current
   bool get canGoBack;
   FlowForm? get form;             // this state's form (§3.10), or null
   JsonMap get initialValues;      // prefill: bound fields' current context values

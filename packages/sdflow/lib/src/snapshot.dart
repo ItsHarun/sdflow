@@ -43,6 +43,46 @@ final class FlowErrorInfo {
   String toString() => 'FlowErrorInfo($code): $message';
 }
 
+/// A running delayed transition (SPEC §3.12), as listed in
+/// [FlowSnapshot.timers].
+final class FlowTimer {
+  /// Creates a timer record.
+  const FlowTimer(this.state, this.delay, this.due);
+
+  /// Reads a timer written by [toJson]. Throws [FormatException].
+  factory FlowTimer.fromJson(JsonMap json) => FlowTimer(
+        _field<String>(json, 'state'),
+        _field<int>(json, 'delay'),
+        DateTime.parse(_field<String>(json, 'due')).toUtc(),
+      );
+
+  /// The state whose `after` entry this is.
+  final String state;
+
+  /// The delay in milliseconds, as written in the definition.
+  final int delay;
+
+  /// When the timer fires, in UTC.
+  final DateTime due;
+
+  /// JSON form; [due] is ISO 8601 UTC.
+  JsonMap toJson() =>
+      {'state': state, 'delay': delay, 'due': due.toUtc().toIso8601String()};
+
+  @override
+  bool operator ==(Object other) =>
+      other is FlowTimer &&
+      other.state == state &&
+      other.delay == delay &&
+      other.due == due;
+
+  @override
+  int get hashCode => Object.hash(state, delay, due);
+
+  @override
+  String toString() => 'FlowTimer($state, $delay ms, due $due)';
+}
+
 /// An immutable, serializable view of a flow at one moment. Persist
 /// [toJson] and pass [FlowSnapshot.fromJson] to [FlowEngine.restore] to
 /// resume.
@@ -58,7 +98,9 @@ final class FlowSnapshot {
     required this.error,
     required this.meta,
     this.formErrors = const {},
-  });
+    this.timers = const [],
+    bool hasTimers = true,
+  }) : _hasTimers = hasTimers;
 
   /// Reads a snapshot written by [toJson]. Throws [FormatException].
   factory FlowSnapshot.fromJson(JsonMap json) {
@@ -66,6 +108,7 @@ final class FlowSnapshot {
     final error = json['error'];
     final meta = json['meta'];
     final formErrors = json['formErrors'];
+    final timers = json['timers'];
     return FlowSnapshot._(
       flowId: _field<String>(json, 'flowId'),
       flowVersion: _field<String>(json, 'flowVersion'),
@@ -89,6 +132,12 @@ final class FlowSnapshot {
                 e.key: FieldError.fromJson(_field<JsonMap>(formErrors, e.key)),
             })
           : const {},
+      timers: timers is List<Object?>
+          ? List.unmodifiable(timers.map((t) => t is JsonMap
+              ? FlowTimer.fromJson(t)
+              : throw const FormatException('"timers" must hold objects')))
+          : const [],
+      hasTimers: timers != null,
     );
   }
 
@@ -124,6 +173,13 @@ final class FlowSnapshot {
   /// whenever a state is entered (SPEC §3.10).
   final Map<String, FieldError> formErrors;
 
+  /// Running delayed transitions (SPEC §3.12), in the order they will fire.
+  final List<FlowTimer> timers;
+
+  /// False for a snapshot written before timers were recorded (0.4 or
+  /// older): restoring it starts the active states' timers afresh.
+  final bool _hasTimers;
+
   /// JSON form, for persistence.
   JsonMap toJson() => {
         'flowId': flowId,
@@ -138,6 +194,7 @@ final class FlowSnapshot {
         'formErrors': {
           for (final e in formErrors.entries) e.key: e.value.toJson(),
         },
+        'timers': [for (final t in timers) t.toJson()],
       };
 }
 

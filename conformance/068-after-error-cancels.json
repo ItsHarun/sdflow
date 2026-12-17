@@ -1,0 +1,63 @@
+{
+  "name": "stopping with an error cancels every timer",
+  "spec": [
+    "3.12",
+    "5.8"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "context": {
+      "s": "text"
+    },
+    "states": {
+      "a": {
+        "after": {
+          "1000": "b"
+        },
+        "on": {
+          "BREAK": {
+            "actions": [
+              {
+                "type": "assign",
+                "params": {
+                  "path": "/s/deep",
+                  "value": 1
+                }
+              }
+            ]
+          }
+        }
+      },
+      "b": {
+        "on": {
+          "END": "done"
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "BREAK"
+      },
+      "expect": {
+        "status": "error",
+        "errorCode": "assign_conflict",
+        "timers": []
+      }
+    },
+    {
+      "advance": 5000,
+      "expect": {
+        "state": "a",
+        "status": "error"
+      }
+    }
+  ]
+}

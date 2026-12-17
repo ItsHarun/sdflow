@@ -1,0 +1,32 @@
+{
+  "name": "a final state cannot have delayed transitions",
+  "spec": [
+    "3.12",
+    "6"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "on": {
+          "GO": "done"
+        }
+      },
+      "done": {
+        "type": "final",
+        "after": {
+          "1000": "a"
+        }
+      }
+    }
+  },
+  "expectIssues": [
+    {
+      "code": "final_has_transitions",
+      "path": "/states/done"
+    }
+  ]
+}

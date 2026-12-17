@@ -1,0 +1,53 @@
+{
+  "name": "leaving the state cancels its timers",
+  "spec": [
+    "3.12",
+    "5.8"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "after": {
+          "1000": "late"
+        },
+        "on": {
+          "NEXT": "b"
+        }
+      },
+      "b": {
+        "on": {
+          "END": "done"
+        }
+      },
+      "late": {
+        "on": {
+          "END": "done"
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "NEXT"
+      },
+      "expect": {
+        "state": "b",
+        "timers": []
+      }
+    },
+    {
+      "advance": 5000,
+      "expect": {
+        "state": "b"
+      }
+    }
+  ]
+}

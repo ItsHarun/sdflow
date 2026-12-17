@@ -1,0 +1,56 @@
+{
+  "name": "a state left by an always transition on entry starts no timers",
+  "spec": [
+    "3.12",
+    "5.4"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "start",
+    "states": {
+      "start": {
+        "on": {
+          "GO": "route"
+        }
+      },
+      "route": {
+        "after": {
+          "1000": "late"
+        },
+        "always": "b"
+      },
+      "b": {
+        "on": {
+          "END": "done"
+        }
+      },
+      "late": {
+        "on": {
+          "END": "done"
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "GO"
+      },
+      "expect": {
+        "state": "b",
+        "timers": []
+      }
+    },
+    {
+      "advance": 5000,
+      "expect": {
+        "state": "b"
+      }
+    }
+  ]
+}

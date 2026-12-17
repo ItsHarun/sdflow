@@ -31,7 +31,8 @@ void main() {
       for (final step in (fixture['steps'] as List<Object?>? ?? const [])) {
         final s = step as Map<String, Object?>;
         expect(s.keys, everyElement(isIn(_stepKeys)));
-        expect(s.containsKey('send') && s.containsKey('back'), isFalse);
+        expect(['send', 'back', 'advance'].where(s.containsKey).length,
+            lessThan(2));
         final expectations = s['expect'] as Map<String, Object?>? ?? const {};
         expect(expectations.keys, everyElement(isIn(expectKeys)));
       }
@@ -55,4 +56,4 @@ const _fixtureKeys = {
   'steps',
   'expectIssues',
 };
-const _stepKeys = {'send', 'back', 'expect'};
+const _stepKeys = {'send', 'back', 'advance', 'expect'};

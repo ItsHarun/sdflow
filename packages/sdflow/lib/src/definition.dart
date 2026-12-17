@@ -4,6 +4,8 @@ final _flowIdPattern = RegExp(r'^[a-zA-Z][a-zA-Z0-9_.-]*$');
 final _stateKeyPattern = RegExp(r'^[a-zA-Z][a-zA-Z0-9_]*$');
 final _eventPattern = RegExp(r'^[A-Z][A-Z0-9_.]*$');
 final _refPattern = RegExp(r'^[a-zA-Z][a-zA-Z0-9_.]*$');
+final _delayPattern = RegExp(r'^[1-9][0-9]{0,9}$');
+const _maxDelay = 2147483647;
 const _builtinActions = {'assign', 'unset', 'increment'};
 const _reservedEventPrefix = 'sdflow.';
 
@@ -195,6 +197,7 @@ final class _State {
     required this.onDone,
     required this.on,
     required this.always,
+    required this.after,
     required this.entry,
     required this.exit,
     required this.invoke,
@@ -216,6 +219,9 @@ final class _State {
   final List<_Transition> onDone;
   final Map<String, List<_Transition>> on;
   final List<_Transition> always;
+
+  /// Delay in milliseconds → transitions, shortest delay first (SPEC §3.12).
+  final Map<int, List<_Transition>> after;
   final List<_Ref> entry;
   final List<_Ref> exit;
   final _Invoke? invoke;
@@ -228,6 +234,7 @@ final class _State {
   Iterable<_Transition> get _transitions => [
         ...on.values.expand((t) => t),
         ...always,
+        ...after.values.expand((t) => t),
         ...onDone,
         ...?invoke?.onDone,
         ...?invoke?.onError,
@@ -347,6 +354,7 @@ final class _Parser {
       'states',
       'initial',
       'onDone',
+      'after',
       'on',
       'always',
       'entry',
@@ -368,9 +376,10 @@ final class _Parser {
         (raw.containsKey('on') ||
             raw.containsKey('always') ||
             raw.containsKey('invoke') ||
+            raw.containsKey('after') ||
             hasChildren)) {
       _add('final_has_transitions', path,
-          'final states cannot have on, always, invoke or states');
+          'final states cannot have on, always, after, invoke or states');
     } else if (type == 'compound' && !hasChildren) {
       _add('missing_field', '$path/states', 'a compound state needs states');
     } else if (type == 'atomic' && hasChildren) {
@@ -471,6 +480,7 @@ final class _Parser {
           isCompound ? _transitions(raw['onDone'], '$path/onDone') : const [],
       on: Map.unmodifiable(on),
       always: _transitions(raw['always'], '$path/always'),
+      after: isFinal ? const {} : _after(raw['after'], '$path/after'),
       entry: _refs(raw['entry'], '$path/entry'),
       exit: _refs(raw['exit'], '$path/exit'),
       invoke: raw.containsKey('invoke')
@@ -492,6 +502,27 @@ final class _Parser {
         _state(e.key, e.value, '$path/states/${_esc(e.key)}', node, out);
       }
     }
+  }
+
+  Map<int, List<_Transition>> _after(Object? raw, String path) {
+    if (raw == null) return const {};
+    if (raw is! JsonMap) {
+      _add('invalid_value', path, 'must be an object');
+      return const {};
+    }
+    final out = <int, List<_Transition>>{};
+    for (final e in raw.entries) {
+      final p = '$path/${_esc(e.key)}';
+      final delay = _delayPattern.hasMatch(e.key) ? int.parse(e.key) : null;
+      if (delay == null || delay > _maxDelay) {
+        _add('invalid_value', p,
+            'a delay is a whole number of milliseconds from 1 to $_maxDelay');
+        continue;
+      }
+      out[delay] = _transitions(e.value, p);
+    }
+    final delays = out.keys.toList()..sort();
+    return Map.unmodifiable({for (final d in delays) d: out[d]!});
   }
 
   List<_Transition> _transitions(Object? raw, String path) {

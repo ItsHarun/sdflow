@@ -1,0 +1,64 @@
+{
+  "name": "timers due together fire outermost state first; an exited state's timer is cancelled",
+  "spec": [
+    "3.12",
+    "5.8"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "sec",
+    "states": {
+      "sec": {
+        "initial": "a",
+        "after": {
+          "1000": "x"
+        },
+        "states": {
+          "a": {
+            "after": {
+              "1000": "y"
+            }
+          }
+        }
+      },
+      "x": {
+        "on": {
+          "END": "done"
+        }
+      },
+      "y": {
+        "on": {
+          "END": "done"
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "steps": [
+    {
+      "expect": {
+        "timers": [
+          {
+            "state": "sec",
+            "delay": 1000
+          },
+          {
+            "state": "a",
+            "delay": 1000
+          }
+        ]
+      }
+    },
+    {
+      "advance": 1000,
+      "expect": {
+        "state": "x",
+        "timers": []
+      }
+    }
+  ]
+}

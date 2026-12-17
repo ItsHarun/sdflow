@@ -1,0 +1,64 @@
+{
+  "name": "a delayed transition fires when its delay has passed, as an event transition",
+  "spec": [
+    "3.12",
+    "5.8",
+    "5.6"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "after": {
+          "1000": "b"
+        }
+      },
+      "b": {
+        "on": {
+          "END": "done"
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "steps": [
+    {
+      "expect": {
+        "state": "a",
+        "timers": [
+          {
+            "state": "a",
+            "delay": 1000
+          }
+        ]
+      }
+    },
+    {
+      "advance": 999,
+      "expect": {
+        "state": "a",
+        "timers": [
+          {
+            "state": "a",
+            "delay": 1000
+          }
+        ]
+      }
+    },
+    {
+      "advance": 1,
+      "expect": {
+        "state": "b",
+        "timers": [],
+        "history": [
+          "a"
+        ]
+      }
+    }
+  ]
+}

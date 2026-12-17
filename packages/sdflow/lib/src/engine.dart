@@ -79,7 +79,14 @@ final class FlowEngine {
   /// Throws [FlowDefinitionException] if the definition references a guard,
   /// action or service that [registry] does not have, and [ArgumentError] if
   /// [registry] redefines a built-in action.
-  FlowEngine(this.definition, {required this.registry, this.observer}) {
+  ///
+  /// [now] reads the current time for delayed transitions (SPEC §3.12). Tests
+  /// can pass a fake clock; the default is the system clock in UTC.
+  FlowEngine(this.definition,
+      {required this.registry,
+      this.observer,
+      DateTime Function() now = _utcNow})
+      : _now = now {
     for (final name in _builtinActions) {
       if (registry.actions.containsKey(name)) {
         throw ArgumentError.value(
@@ -109,6 +116,7 @@ final class FlowEngine {
     FlowSnapshot snapshot, {
     required FlowRegistry registry,
     FlowObserver? observer,
+    DateTime Function() now = _utcNow,
   }) {
     if (snapshot.flowId != definition.id ||
         snapshot.flowVersion != definition.version) {
@@ -127,7 +135,7 @@ final class FlowEngine {
           'snapshot refers to a state the definition does not have');
     }
     final engine =
-        FlowEngine(definition, registry: registry, observer: observer)
+        FlowEngine(definition, registry: registry, observer: observer, now: now)
           .._status = snapshot.status
           .._state = state
           .._context = copyJson(snapshot.context) as JsonMap
@@ -135,8 +143,11 @@ final class FlowEngine {
           .._output = snapshot.output
           .._error = snapshot.error
           .._formErrors = snapshot.formErrors;
-    if (engine._status == FlowStatus.active && engine._node.invoke != null) {
-      engine._startInvoke(engine._node, const FlowEvent._('sdflow.restore'));
+    if (engine._status == FlowStatus.active) {
+      engine._restoreTimers(snapshot);
+      if (engine._node.invoke != null) {
+        engine._startInvoke(engine._node, const FlowEvent._('sdflow.restore'));
+      }
     }
     return engine;
   }
@@ -157,6 +168,10 @@ final class FlowEngine {
   Object? _output;
   FlowErrorInfo? _error;
   Map<String, FieldError> _formErrors = const {};
+
+  final DateTime Function() _now;
+  final _timers = <_Delay>[];
+  int _timerSeq = 0;
 
   final _queue = Queue<_Queued>();
   final _changes = StreamController<FlowSnapshot>.broadcast();
@@ -238,6 +253,10 @@ final class FlowEngine {
         error: _error,
         meta: _state == null ? null : _node.meta,
         formErrors: _formErrors,
+        timers: List.unmodifiable([
+          for (final t in _timers)
+            if (!t.fired) FlowTimer(t.state, t.delay, t.due),
+        ]),
       );
 
   /// Emits a snapshot after every event that changed the flow.
@@ -257,6 +276,7 @@ final class FlowEngine {
     if (_disposed) return;
     _disposed = true;
     _cancelInvoke();
+    _cancelTimers();
     _queue.clear();
     unawaited(_changes.close());
     _releaseWaiters();
@@ -299,7 +319,7 @@ final class FlowEngine {
     while (_queue.isNotEmpty && !_disposed) {
       final queued = _queue.removeFirst();
       if (_status != FlowStatus.active) {
-        if (queued.token == null) {
+        if (queued.token == null && queued.timer == null) {
           _notify((o) => o.onUnhandled(_state ?? '', queued.event));
         }
         continue;
@@ -319,6 +339,7 @@ final class FlowEngine {
   bool _process(_Queued queued) {
     final node = _node;
     final event = queued.event;
+    if (queued.timer case final timer?) return _processTimer(timer);
     if (queued.token != null) return _processResult(node, queued);
     if (event.type == 'BACK' && !_handles('BACK')) {
       return _processBack(node, event);
@@ -368,6 +389,24 @@ final class FlowEngine {
     _move(node, previous, const [], event, record: false);
     return true;
   }
+
+  /// A delayed transition is due (SPEC §5.8).
+  bool _processTimer(_Delay timer) {
+    if (timer.cancelled) return false; // its state was exited meanwhile
+    _timers.remove(timer);
+    final source = definition._states[timer.state]!;
+    final event = _timerEvent(timer);
+    final transition = _select(source.after[timer.delay]!, event);
+    if (transition == null) {
+      _notify((o) => o.onUnhandled(_node.key, event));
+    } else {
+      _take(source, transition, event);
+    }
+    return true; // the timer left the snapshot either way
+  }
+
+  static FlowEvent _timerEvent(_Delay t) =>
+      FlowEvent._('sdflow.after.${t.delay}.${t.state}');
 
   bool _processResult(_State node, _Queued queued) {
     final active = _invoke;
@@ -454,6 +493,7 @@ final class FlowEngine {
     for (final s in _active.takeWhile((s) => s.key != domain)) {
       _runActions(s.exit, event);
       if (s.invoke != null) _cancelInvoke();
+      _cancelTimers(s.key);
     }
     _runActions(actions, event);
     final leaf = definition._leafOf(target);
@@ -482,6 +522,11 @@ final class FlowEngine {
     _notify((o) => o.onTransition(from, key, event));
     for (final s in path) {
       _runActions(s.entry, event);
+    }
+    for (final s in path) {
+      for (final delay in s.after.keys) {
+        _schedule(s.key, delay, _now().add(Duration(milliseconds: delay)));
+      }
     }
     if (node.isFinal) {
       final output = copyJson(node.output?.read(_scope(event)), frozen: true);
@@ -525,6 +570,58 @@ final class FlowEngine {
     if (++_alwaysCount > _maxAlwaysPerStep) {
       _fail(const FlowErrorInfo('always_loop',
           'more than $_maxAlwaysPerStep eventless transitions in one step'));
+    }
+  }
+
+  // ------------------------------------------------------------------ timers
+
+  void _schedule(String state, int delay, DateTime due) {
+    final timer = _Delay(state, delay, due.toUtc(), ++_timerSeq);
+    final wait = due.difference(_now());
+    timer.timer = Timer(wait.isNegative ? Duration.zero : wait, () {
+      if (_disposed || timer.cancelled) return;
+      timer.fired = true;
+      _queue.add(_Queued(_timerEvent(timer), timer: timer));
+      _drain();
+    });
+    _timers
+      ..add(timer)
+      ..sort((a, b) {
+        final byDue = a.due.compareTo(b.due);
+        return byDue != 0 ? byDue : a.seq.compareTo(b.seq);
+      });
+  }
+
+  /// Cancels the timers of [state], or every timer.
+  void _cancelTimers([String? state]) {
+    _timers.removeWhere((t) {
+      if (state != null && t.state != state) return false;
+      t
+        ..cancelled = true
+        ..timer?.cancel();
+      return true;
+    });
+  }
+
+  /// Resumes a snapshot's timers at their due times, or starts the active
+  /// states' timers afresh for a snapshot written before timers were saved.
+  void _restoreTimers(FlowSnapshot snapshot) {
+    final active = {for (final s in _active) s.key: s};
+    if (!snapshot._hasTimers) {
+      for (final s in active.values.toList().reversed) {
+        for (final delay in s.after.keys) {
+          _schedule(s.key, delay, _now().add(Duration(milliseconds: delay)));
+        }
+      }
+      return;
+    }
+    for (final t in snapshot.timers) {
+      if (active[t.state]?.after.containsKey(t.delay) != true) {
+        throw FlowRestoreException(
+            'snapshot has a timer for "${t.state}" that the definition '
+            'does not have in the active states');
+      }
+      _schedule(t.state, t.delay, t.due);
     }
   }
 
@@ -604,11 +701,11 @@ final class FlowEngine {
       _notify((o) => o.onInvokeEnd(active.id,
           output: failure == null ? output : null, error: failure));
       _queue.add(_Queued(
+        token: active.token,
         failure == null
             ? FlowEvent._('sdflow.done.${active.id}',
                 output: copyJson(output, frozen: true))
             : FlowEvent._('sdflow.error.${active.id}', error: failure),
-        active.token,
       ));
     }
     _drain();
@@ -618,6 +715,8 @@ final class FlowEngine {
     _invoke?.signal._cancel();
     _invoke = null;
   }
+
+  static DateTime _utcNow() => DateTime.now().toUtc();
 
   static FlowErrorInfo _errorInfo(Object error) => error is FlowServiceException
       ? FlowErrorInfo(error.code, error.message,
@@ -635,6 +734,7 @@ final class FlowEngine {
     _status = FlowStatus.error;
     _error = info;
     _cancelInvoke();
+    _cancelTimers();
     _notify((o) => o.onError(info));
     throw const _Halt();
   }
@@ -658,12 +758,34 @@ final class FlowEngine {
 }
 
 final class _Queued {
-  _Queued(this.event, [this.token]);
+  _Queued(this.event, {this.token, this.timer});
 
   final FlowEvent event;
 
   /// Set for service results: the invoke they belong to.
   final int? token;
+
+  /// Set for delayed transitions: the timer that fired.
+  final _Delay? timer;
+}
+
+/// One running delayed transition (SPEC §3.12).
+final class _Delay {
+  _Delay(this.state, this.delay, this.due, this.seq);
+
+  final String state;
+  final int delay;
+  final DateTime due;
+
+  /// Start order, to break ties between timers due at the same time.
+  final int seq;
+  Timer? timer;
+
+  /// Due and queued, not yet processed.
+  bool fired = false;
+
+  /// Its state was exited; a queued event for it is discarded.
+  bool cancelled = false;
 }
 
 final class _ActiveInvoke {

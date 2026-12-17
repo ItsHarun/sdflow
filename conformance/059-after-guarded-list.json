@@ -1,0 +1,59 @@
+{
+  "name": "a delay can hold a guarded list; the first passing candidate wins",
+  "spec": [
+    "3.12",
+    "3.4"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "context": {
+      "vip": false
+    },
+    "states": {
+      "a": {
+        "after": {
+          "1000": [
+            {
+              "target": "b",
+              "guard": {
+                "==": [
+                  {
+                    "var": "context.vip"
+                  },
+                  true
+                ]
+              }
+            },
+            {
+              "target": "c"
+            }
+          ]
+        }
+      },
+      "b": {
+        "on": {
+          "END": "done"
+        }
+      },
+      "c": {
+        "on": {
+          "END": "done"
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "steps": [
+    {
+      "advance": 1000,
+      "expect": {
+        "state": "c"
+      }
+    }
+  ]
+}

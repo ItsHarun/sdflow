@@ -1,0 +1,45 @@
+{
+  "name": "a delay is a whole number of milliseconds from 1 to 2147483647",
+  "spec": [
+    "3.12",
+    "6"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "after": {
+          "1s": "done",
+          "0": "done",
+          "01000": "done",
+          "2147483648": "done",
+          "2147483647": "done"
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "expectIssues": [
+    {
+      "code": "invalid_value",
+      "path": "/states/a/after/1s"
+    },
+    {
+      "code": "invalid_value",
+      "path": "/states/a/after/0"
+    },
+    {
+      "code": "invalid_value",
+      "path": "/states/a/after/01000"
+    },
+    {
+      "code": "invalid_value",
+      "path": "/states/a/after/2147483648"
+    }
+  ]
+}

@@ -44,6 +44,9 @@ must_fail_states = {
     "atomic with onDone": {"onDone": "done", "on": {"GO": "done"}},
     "type atomic with states": {"type": "atomic", "initial": "b", "states": {"b": leaf}},
     "final with states": {"type": "final", "initial": "b", "states": {"b": leaf}},
+    "delay that is not milliseconds": {"after": {"1s": "done"}},
+    "delay with a leading zero": {"after": {"01000": "done"}},
+    "final with after": {"type": "final", "after": {"1000": "done"}},
 }
 
 failures = 0

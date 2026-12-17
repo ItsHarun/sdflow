@@ -1,0 +1,54 @@
+{
+  "name": "finishing the flow cancels the timers of the states it left",
+  "spec": [
+    "3.12",
+    "5.3"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "sec",
+    "states": {
+      "sec": {
+        "initial": "a",
+        "after": {
+          "1000": "expired"
+        },
+        "states": {
+          "a": {
+            "on": {
+              "FINISH": "done"
+            }
+          }
+        }
+      },
+      "expired": {
+        "on": {
+          "END": "done"
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "FINISH"
+      },
+      "expect": {
+        "state": "done",
+        "status": "done",
+        "timers": []
+      }
+    },
+    {
+      "advance": 5000,
+      "expect": {
+        "state": "done"
+      }
+    }
+  ]
+}

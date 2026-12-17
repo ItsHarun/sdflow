@@ -23,6 +23,7 @@ const expectKeys = {
   'history',
   'canGoBack',
   'formErrors',
+  'timers',
   'actionsCalled',
   'servicesCalled',
 };

@@ -1,0 +1,69 @@
+{
+  "name": "re-entering a state restarts its timers from the full delay",
+  "spec": [
+    "3.12",
+    "3.4",
+    "5.8"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "after": {
+          "1000": "b"
+        },
+        "on": {
+          "RESET": {
+            "target": "a",
+            "reenter": true
+          }
+        }
+      },
+      "b": {
+        "on": {
+          "END": "done"
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "steps": [
+    {
+      "advance": 600,
+      "expect": {
+        "state": "a"
+      }
+    },
+    {
+      "send": {
+        "type": "RESET"
+      },
+      "expect": {
+        "state": "a",
+        "timers": [
+          {
+            "state": "a",
+            "delay": 1000
+          }
+        ]
+      }
+    },
+    {
+      "advance": 600,
+      "expect": {
+        "state": "a"
+      }
+    },
+    {
+      "advance": 400,
+      "expect": {
+        "state": "b"
+      }
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+{
+  "name": "if no guard passes, nothing happens and the timer does not repeat",
+  "spec": [
+    "3.12",
+    "5.8"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "after": {
+          "1000": {
+            "target": "b",
+            "guard": "never"
+          }
+        },
+        "on": {
+          "END": "done"
+        }
+      },
+      "b": {
+        "on": {
+          "END": "done"
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "registry": {
+    "guards": {
+      "never": false
+    }
+  },
+  "steps": [
+    {
+      "advance": 1000,
+      "expect": {
+        "state": "a",
+        "timers": []
+      }
+    },
+    {
+      "advance": 5000,
+      "expect": {
+        "state": "a"
+      }
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "name": "a timer that fired for an earlier entry of its state is discarded",
+  "spec": [
+    "3.12",
+    "5.8"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "sec",
+    "states": {
+      "sec": {
+        "initial": "a",
+        "after": {
+          "1000": {
+            "target": "a",
+            "actions": [
+              "restarted"
+            ]
+          }
+        },
+        "states": {
+          "a": {
+            "after": {
+              "1000": "b"
+            }
+          },
+          "b": {}
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "registry": {
+    "actions": [
+      "restarted"
+    ]
+  },
+  "steps": [
+    {
+      "advance": 1000,
+      "expect": {
+        "state": "a",
+        "timers": [
+          {
+            "state": "a",
+            "delay": 1000
+          }
+        ],
+        "actionsCalled": [
+          "restarted"
+        ]
+      }
+    },
+    {
+      "advance": 1000,
+      "expect": {
+        "state": "b"
+      }
+    }
+  ]
+}

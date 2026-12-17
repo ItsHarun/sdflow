@@ -1,0 +1,77 @@
+{
+  "name": "a targetless delayed transition runs its actions and leaves other timers running",
+  "spec": [
+    "3.12",
+    "5.8"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "a",
+    "states": {
+      "a": {
+        "after": {
+          "3000": "b",
+          "1000": {
+            "actions": [
+              {
+                "type": "assign",
+                "params": {
+                  "path": "/ready",
+                  "value": true
+                }
+              }
+            ]
+          }
+        }
+      },
+      "b": {
+        "on": {
+          "END": "done"
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "steps": [
+    {
+      "expect": {
+        "timers": [
+          {
+            "state": "a",
+            "delay": 1000
+          },
+          {
+            "state": "a",
+            "delay": 3000
+          }
+        ]
+      }
+    },
+    {
+      "advance": 1000,
+      "expect": {
+        "state": "a",
+        "context": {
+          "ready": true
+        },
+        "timers": [
+          {
+            "state": "a",
+            "delay": 3000
+          }
+        ],
+        "history": []
+      }
+    },
+    {
+      "advance": 2000,
+      "expect": {
+        "state": "b"
+      }
+    }
+  ]
+}

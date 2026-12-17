@@ -43,6 +43,11 @@
           "additionalProperties": { "$ref": "#/$defs/transitions" }
         },
         "always": { "$ref": "#/$defs/transitions" },
+        "after": {
+          "type": "object",
+          "propertyNames": { "type": "string", "pattern": "^[1-9][0-9]{0,9}$" },
+          "additionalProperties": { "$ref": "#/$defs/transitions" }
+        },
         "entry": { "$ref": "#/$defs/actions" },
         "exit": { "$ref": "#/$defs/actions" },
         "invoke": { "$ref": "#/$defs/invoke" },
@@ -60,7 +65,7 @@
       "allOf": [
         {
           "if": { "properties": { "type": { "const": "final" } }, "required": ["type"] },
-          "then": { "not": { "anyOf": [{ "required": ["on"] }, { "required": ["always"] }, { "required": ["invoke"] }, { "required": ["form"] }, { "required": ["states"] }] } },
+          "then": { "not": { "anyOf": [{ "required": ["on"] }, { "required": ["always"] }, { "required": ["after"] }, { "required": ["invoke"] }, { "required": ["form"] }, { "required": ["states"] }] } },
           "else": { "not": { "required": ["output"] } }
         },
         {

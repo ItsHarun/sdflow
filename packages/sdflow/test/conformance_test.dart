@@ -1,3 +1,4 @@
+import 'package:fake_async/fake_async.dart';
 import 'package:sdflow/sdflow.dart';
 import 'package:test/test.dart';
 
@@ -8,11 +9,13 @@ void main() {
   for (final file in fixtureFiles()) {
     final fixture = readFixture(file);
     test('${file.uri.pathSegments.last}: ${fixture['name']}',
-        () => _run(fixture));
+        () => FakeAsync().run((clock) => _run(fixture, clock)));
   }
 }
 
-Future<void> _run(JsonMap fixture) async {
+/// Runs [fixture] on a virtual clock: service stubs complete when microtasks
+/// are flushed, and `advance` steps move time forward (conformance/README.md).
+void _run(JsonMap fixture, FakeAsync clock) {
   final definitionJson = fixture['definition'] as JsonMap;
   final recorder = _Recorder();
   final registry = switch (fixture['registry']) {
@@ -34,11 +37,12 @@ Future<void> _run(JsonMap fixture) async {
     return;
   }
 
-  final engine =
-      FlowEngine(FlowDefinition.parse(definitionJson), registry: registry);
+  final epoch = DateTime.utc(2026);
+  final engine = FlowEngine(FlowDefinition.parse(definitionJson),
+      registry: registry, now: () => epoch.add(clock.elapsed));
   final start = fixture['start'] as JsonMap? ?? const {};
   engine.start(input: start['input'] as JsonMap? ?? const {});
-  await engine.settled;
+  clock.flushMicrotasks();
 
   final steps = (fixture['steps'] as List<Object?>).cast<JsonMap>();
   for (var i = 0; i < steps.length; i++) {
@@ -46,11 +50,14 @@ Future<void> _run(JsonMap fixture) async {
     if (step['send'] case final JsonMap send) {
       engine.send(FlowEvent(send['type'] as String,
           data: send['data'] as JsonMap? ?? const {}));
-      await engine.settled;
+      clock.flushMicrotasks();
     }
     if (step['back'] == true) {
       engine.back();
-      await engine.settled;
+      clock.flushMicrotasks();
+    }
+    if (step['advance'] case final int ms) {
+      clock.elapse(Duration(milliseconds: ms));
     }
     _check(engine, recorder, step['expect'] as JsonMap? ?? const {}, 'step $i');
     recorder.clear();
@@ -80,6 +87,9 @@ void _check(
     'formErrors': () => {
           for (final e in snapshot.formErrors.entries) e.key: e.value.toJson(),
         },
+    'timers': () => [
+          for (final t in snapshot.timers) {'state': t.state, 'delay': t.delay},
+        ],
     'actionsCalled': () => recorder.actions,
     'servicesCalled': () => recorder.services,
   };

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:sdflow/sdflow.dart';
 import 'package:sdflow/src/json.dart';
 import 'package:test/test.dart';
@@ -844,6 +845,141 @@ void main() {
     });
   });
 
+  group('delayed transitions', () {
+    final timed = FlowDefinition.parse(_flow({
+      'a': {
+        'after': {'1000': 'b', '3000': 'c'},
+      },
+      'b': {
+        'on': {'END': 'done'},
+      },
+      'c': {
+        'on': {'END': 'done'},
+      },
+      'done': {'type': 'final'},
+    }));
+    final epoch = DateTime.utc(2026, 12, 20, 10);
+
+    test('the snapshot lists due times, and they survive JSON', () {
+      FakeAsync().run((clock) {
+        final engine = FlowEngine(timed,
+            registry: const FlowRegistry(), now: () => epoch.add(clock.elapsed))
+          ..start();
+        expect(engine.snapshot.timers, [
+          FlowTimer('a', 1000, epoch.add(const Duration(seconds: 1))),
+          FlowTimer('a', 3000, epoch.add(const Duration(seconds: 3))),
+        ]);
+        final json =
+            jsonDecode(jsonEncode(engine.snapshot.toJson())) as JsonMap;
+        expect((json['timers'] as List).first,
+            {'state': 'a', 'delay': 1000, 'due': '2026-12-20T10:00:01.000Z'});
+        expect(FlowSnapshot.fromJson(json).timers, engine.snapshot.timers);
+        engine.dispose();
+      });
+    });
+
+    test('restore resumes each timer for the time it had left', () {
+      FakeAsync().run((clock) {
+        DateTime now() => epoch.add(clock.elapsed);
+        final first =
+            FlowEngine(timed, registry: const FlowRegistry(), now: now)
+              ..start();
+        clock.elapse(const Duration(milliseconds: 400));
+        final saved = FlowSnapshot.fromJson(
+            jsonDecode(jsonEncode(first.snapshot.toJson())) as JsonMap);
+        first.dispose();
+
+        final resumed = FlowEngine.restore(timed, saved,
+            registry: const FlowRegistry(), now: now);
+        clock.elapse(const Duration(milliseconds: 599));
+        expect(resumed.snapshot.state, 'a');
+        clock.elapse(const Duration(milliseconds: 1));
+        expect(resumed.snapshot.state, 'b');
+        resumed.dispose();
+      });
+    });
+
+    test('restore fires timers already due at once, in order', () {
+      FakeAsync().run((clock) {
+        final first = FlowEngine(timed,
+            registry: const FlowRegistry(), now: () => epoch.add(clock.elapsed))
+          ..start();
+        final saved = first.snapshot;
+        first.dispose();
+        // Reopened an hour later: both are due; the 1000 ms one wins.
+        final resumed = FlowEngine.restore(timed, saved,
+            registry: const FlowRegistry(),
+            now: () => epoch.add(const Duration(hours: 1)).add(clock.elapsed));
+        clock.flushTimers();
+        expect(resumed.snapshot.state, 'b');
+        expect(resumed.snapshot.timers, isEmpty);
+        resumed.dispose();
+      });
+    });
+
+    test('a snapshot without timers (0.4) starts them afresh', () {
+      FakeAsync().run((clock) {
+        DateTime now() => epoch.add(clock.elapsed);
+        final first =
+            FlowEngine(timed, registry: const FlowRegistry(), now: now)
+              ..start();
+        clock.elapse(const Duration(milliseconds: 900));
+        final json = first.snapshot.toJson()..remove('timers');
+        first.dispose();
+        final resumed = FlowEngine.restore(timed, FlowSnapshot.fromJson(json),
+            registry: const FlowRegistry(), now: now);
+        clock.elapse(const Duration(milliseconds: 999));
+        expect(resumed.snapshot.state, 'a');
+        clock.elapse(const Duration(milliseconds: 1));
+        expect(resumed.snapshot.state, 'b');
+        resumed.dispose();
+      });
+    });
+
+    test('restore rejects a timer the active states do not have', () {
+      final engine = FlowEngine(timed, registry: const FlowRegistry())..start();
+      final json = engine.snapshot.toJson()
+        ..['timers'] = [
+          {'state': 'b', 'delay': 1000, 'due': '2026-12-20T10:00:01.000Z'},
+        ];
+      engine.dispose();
+      expect(
+          () => FlowEngine.restore(timed, FlowSnapshot.fromJson(json),
+              registry: const FlowRegistry()),
+          throwsA(isA<FlowRestoreException>()));
+    });
+
+    test('settled does not wait for timers', () async {
+      final engine = FlowEngine(timed, registry: const FlowRegistry())..start();
+      await engine.settled.timeout(const Duration(seconds: 1));
+      expect(engine.snapshot.state, 'a');
+      engine.dispose();
+    });
+
+    test('dispose cancels timers', () {
+      FakeAsync().run((clock) {
+        final engine = FlowEngine(timed, registry: const FlowRegistry())
+          ..start()
+          ..dispose();
+        clock.elapse(const Duration(seconds: 10));
+        expect(engine.snapshot.state, 'a');
+        expect(clock.pendingTimers, isEmpty);
+      });
+    });
+
+    test('observers see the delayed event', () {
+      FakeAsync().run((clock) {
+        final seen = <String>[];
+        final engine = FlowEngine(timed,
+            registry: const FlowRegistry(), observer: _Events(seen))
+          ..start();
+        clock.elapse(const Duration(seconds: 1));
+        expect(seen, ['sdflow.init', 'sdflow.after.1000.a']);
+        engine.dispose();
+      });
+    });
+  });
+
   group('guard expressions', () {
     JsonMap guarded(Object? guard) => _flow({
           'a': {
@@ -966,6 +1102,16 @@ final class _Transitions extends FlowObserver {
   @override
   void onTransition(String? from, String to, FlowEvent event) =>
       seen.add('$from>$to');
+}
+
+final class _Events extends FlowObserver {
+  _Events(this.seen);
+
+  final List<String> seen;
+
+  @override
+  void onTransition(String? from, String to, FlowEvent event) =>
+      seen.add(event.type);
 }
 
 final class _Explosive extends FlowObserver {
