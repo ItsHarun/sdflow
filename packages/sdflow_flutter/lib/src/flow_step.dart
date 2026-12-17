@@ -42,6 +42,11 @@ final class FlowStep {
   /// The `meta` of [state].
   JsonMap get meta => engine.definition.metaOf(state);
 
+  /// [state] and the sections (compound states) it is in, outermost first
+  /// (SPEC §3.11). Read a section's meta with
+  /// `engine.definition.metaOf(path.first)`, e.g. for a stepper.
+  List<String> get path => engine.definition.pathOf(state);
+
   /// The `form` of [state] (SPEC §3.10), or null if it has none. Use
   /// [FlowForm.validate] to show errors while the user types.
   FlowForm? get form => engine.definition.formOf(state);
