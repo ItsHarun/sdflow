@@ -1,0 +1,86 @@
+{
+  "name": "done propagates through nested sections, each onDone seeing its child's output",
+  "spec": [
+    "3.11",
+    "5.3"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "outer",
+    "states": {
+      "outer": {
+        "initial": "inner",
+        "onDone": {
+          "target": "done",
+          "actions": [
+            {
+              "type": "assign",
+              "params": {
+                "path": "/outer",
+                "from": "/event/output"
+              }
+            }
+          ]
+        },
+        "states": {
+          "inner": {
+            "initial": "q",
+            "onDone": {
+              "target": "outerDone",
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/inner",
+                    "from": "/event/output"
+                  }
+                }
+              ]
+            },
+            "states": {
+              "q": {
+                "on": {
+                  "ANSWER": "innerDone"
+                }
+              },
+              "innerDone": {
+                "type": "final",
+                "output": "/event/type"
+              }
+            }
+          },
+          "outerDone": {
+            "type": "final",
+            "output": "/context/inner"
+          }
+        }
+      },
+      "done": {
+        "type": "final",
+        "output": "/context"
+      }
+    }
+  },
+  "steps": [
+    {
+      "expect": {
+        "state": "q"
+      }
+    },
+    {
+      "send": {
+        "type": "ANSWER"
+      },
+      "expect": {
+        "state": "done",
+        "status": "done",
+        "output": {
+          "inner": "ANSWER",
+          "outer": "ANSWER"
+        }
+      }
+    }
+  ]
+}

@@ -28,7 +28,15 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "type": { "enum": ["atomic", "final"] },
+        "type": { "enum": ["atomic", "compound", "final"] },
+        "states": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "$ref": "#/$defs/stateKey" },
+          "additionalProperties": { "$ref": "#/$defs/state" }
+        },
+        "initial": { "$ref": "#/$defs/stateKey" },
+        "onDone": { "$ref": "#/$defs/transitions" },
         "on": {
           "type": "object",
           "propertyNames": { "type": "string", "pattern": "^[A-Z][A-Z0-9_.]*$" },
@@ -49,9 +57,25 @@
         },
         "output": { "$ref": "#/$defs/scopePointer" }
       },
-      "if": { "properties": { "type": { "const": "final" } }, "required": ["type"] },
-      "then": { "not": { "anyOf": [{ "required": ["on"] }, { "required": ["always"] }, { "required": ["invoke"] }, { "required": ["form"] }] } },
-      "else": { "not": { "required": ["output"] } }
+      "allOf": [
+        {
+          "if": { "properties": { "type": { "const": "final" } }, "required": ["type"] },
+          "then": { "not": { "anyOf": [{ "required": ["on"] }, { "required": ["always"] }, { "required": ["invoke"] }, { "required": ["form"] }, { "required": ["states"] }] } },
+          "else": { "not": { "required": ["output"] } }
+        },
+        {
+          "if": { "required": ["states"] },
+          "then": {
+            "required": ["initial"],
+            "properties": { "type": { "const": "compound" } },
+            "not": { "anyOf": [{ "required": ["invoke"] }, { "required": ["form"] }] }
+          },
+          "else": {
+            "properties": { "type": { "not": { "const": "compound" } } },
+            "not": { "anyOf": [{ "required": ["initial"] }, { "required": ["onDone"] }] }
+          }
+        }
+      ]
     },
     "form": {
       "type": "object",

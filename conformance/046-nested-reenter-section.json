@@ -1,0 +1,77 @@
+{
+  "name": "reenter on a section exits and re-enters it, starting again at its initial child",
+  "spec": [
+    "3.11",
+    "3.4",
+    "5.2"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "sec",
+    "states": {
+      "sec": {
+        "entry": [
+          "enterSec"
+        ],
+        "exit": [
+          "exitSec"
+        ],
+        "initial": "a",
+        "on": {
+          "RESTART": {
+            "target": "sec",
+            "reenter": true
+          }
+        },
+        "states": {
+          "a": {
+            "on": {
+              "NEXT": "b"
+            }
+          },
+          "b": {
+            "exit": [
+              "exitB"
+            ]
+          }
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "registry": {
+    "actions": [
+      "enterSec",
+      "exitSec",
+      "exitB"
+    ]
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "NEXT"
+      },
+      "expect": {
+        "state": "b"
+      }
+    },
+    {
+      "send": {
+        "type": "RESTART"
+      },
+      "expect": {
+        "state": "a",
+        "history": [],
+        "actionsCalled": [
+          "exitB",
+          "exitSec",
+          "enterSec"
+        ]
+      }
+    }
+  ]
+}

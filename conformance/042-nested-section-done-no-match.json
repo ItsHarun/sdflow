@@ -1,0 +1,67 @@
+{
+  "name": "if no onDone transition passes, the flow stays in the final child and parent events still work",
+  "spec": [
+    "3.11",
+    "5.3"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "sec",
+    "states": {
+      "sec": {
+        "initial": "a",
+        "onDone": {
+          "target": "next",
+          "guard": "never"
+        },
+        "on": {
+          "SKIP": "next"
+        },
+        "states": {
+          "a": {
+            "on": {
+              "FINISH": "secDone"
+            }
+          },
+          "secDone": {
+            "type": "final"
+          }
+        }
+      },
+      "next": {
+        "on": {
+          "END": "done"
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "registry": {
+    "guards": {
+      "never": false
+    }
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "FINISH"
+      },
+      "expect": {
+        "state": "secDone",
+        "status": "active"
+      }
+    },
+    {
+      "send": {
+        "type": "SKIP"
+      },
+      "expect": {
+        "state": "next"
+      }
+    }
+  ]
+}

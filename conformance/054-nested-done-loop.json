@@ -1,0 +1,46 @@
+{
+  "name": "an onDone that keeps re-entering a section that is immediately done stops with always_loop",
+  "spec": [
+    "3.11",
+    "5.4"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "start",
+    "states": {
+      "start": {
+        "on": {
+          "GO": "sec"
+        }
+      },
+      "sec": {
+        "initial": "secDone",
+        "onDone": {
+          "target": "sec",
+          "reenter": true
+        },
+        "states": {
+          "secDone": {
+            "type": "final"
+          }
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "GO"
+      },
+      "expect": {
+        "status": "error",
+        "errorCode": "always_loop"
+      }
+    }
+  ]
+}

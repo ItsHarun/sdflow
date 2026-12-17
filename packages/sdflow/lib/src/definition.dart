@@ -72,25 +72,54 @@ final class FlowDefinition {
   final JsonMap _context;
   final Map<String, _State> _states;
 
-  /// Keys of every state, in definition order.
+  /// Keys of every state at every depth, parents before their children, in
+  /// definition order.
   Iterable<String> get stateKeys => _states.keys;
+
+  /// The compound state that contains [state], or null for a top-level state
+  /// (SPEC §3.11).
+  ///
+  /// Throws [ArgumentError] if [state] is not a state of this definition.
+  String? parentOf(String state) => _nodeOf(state).parent;
+
+  /// [state] and the compound states that contain it, outermost first, so
+  /// the last element is [state] (SPEC §3.11).
+  ///
+  /// Throws [ArgumentError] if [state] is not a state of this definition.
+  List<String> pathOf(String state) {
+    _nodeOf(state);
+    return List.unmodifiable(_lineage(state).toList().reversed);
+  }
 
   /// The `meta` of [state] (read-only), for renderers.
   ///
   /// Throws [ArgumentError] if [state] is not a state of this definition.
-  JsonMap metaOf(String state) =>
-      _states[state]?.meta ??
-      (throw ArgumentError.value(state, 'state', 'is not a state of "$id"'));
+  JsonMap metaOf(String state) => _nodeOf(state).meta;
 
   /// The `form` of [state] (SPEC §3.10), or null if it has none.
   ///
   /// Throws [ArgumentError] if [state] is not a state of this definition.
-  FlowForm? formOf(String state) {
-    final node = _states[state];
-    if (node == null) {
-      throw ArgumentError.value(state, 'state', 'is not a state of "$id"');
+  FlowForm? formOf(String state) => _nodeOf(state).form;
+
+  _State _nodeOf(String state) =>
+      _states[state] ??
+      (throw ArgumentError.value(state, 'state', 'is not a state of "$id"'));
+
+  /// [key] and its ancestors, innermost first.
+  Iterable<String> _lineage(String key) sync* {
+    for (String? k = key; k != null; k = _states[k]!.parent) {
+      yield k;
     }
-    return node.form;
+  }
+
+  /// The leaf entered when [key] is entered: [key] itself, or its `initial`
+  /// child, recursively.
+  String _leafOf(String key) {
+    var k = key;
+    for (String? c = key; c != null; c = _states[c]!.initial) {
+      k = c;
+    }
+    return k;
   }
 }
 
@@ -160,7 +189,10 @@ final class _Invoke {
 final class _State {
   _State({
     required this.key,
+    required this.parent,
     required this.isFinal,
+    required this.initial,
+    required this.onDone,
     required this.on,
     required this.always,
     required this.entry,
@@ -174,7 +206,14 @@ final class _State {
   });
 
   final String key;
+
+  /// The containing compound state, or null at the top level.
+  final String? parent;
   final bool isFinal;
+
+  /// Set exactly for compound states (SPEC §3.11).
+  final String? initial;
+  final List<_Transition> onDone;
   final Map<String, List<_Transition>> on;
   final List<_Transition> always;
   final List<_Ref> entry;
@@ -189,6 +228,7 @@ final class _State {
   Iterable<_Transition> get _transitions => [
         ...on.values.expand((t) => t),
         ...always,
+        ...onDone,
         ...?invoke?.onDone,
         ...?invoke?.onError,
       ];
@@ -215,7 +255,7 @@ final class _Parser {
 
   final JsonMap json;
   final _issues = <FlowIssue>[];
-  Set<String> _stateKeys = const {};
+  final _stateKeys = <String>{};
 
   void _add(String code, String path, String message) =>
       _issues.add(FlowIssue(code, path, message));
@@ -254,12 +294,11 @@ final class _Parser {
     } else if (rawStates is! JsonMap || rawStates.isEmpty) {
       _add('invalid_value', '/states', 'must be a non-empty object');
     } else {
-      _stateKeys = rawStates.keys.toSet();
+      _collect(rawStates, '/states');
       for (final e in rawStates.entries) {
-        final state = _state(e.key, e.value, '/states/${_esc(e.key)}');
-        if (state != null) states[e.key] = state;
+        _state(e.key, e.value, '/states/${_esc(e.key)}', null, states);
       }
-      if (initial != null && !_stateKeys.contains(initial)) {
+      if (initial != null && !rawStates.containsKey(initial)) {
         _add('unknown_initial', '/initial', '"$initial" is not a state');
       }
     }
@@ -277,17 +316,37 @@ final class _Parser {
     );
   }
 
-  _State? _state(String key, Object? raw, String path) {
+  /// Records every state key at every depth, so targets can name any state,
+  /// and reports keys used twice.
+  void _collect(JsonMap states, String path) {
+    for (final e in states.entries) {
+      final p = '$path/${_esc(e.key)}';
+      if (!_stateKeys.add(e.key)) {
+        _add(
+            'duplicate_state', p, 'state "${e.key}" is defined more than once');
+      }
+      if (e.value case {'states': final JsonMap children}) {
+        _collect(children, '$p/states');
+      }
+    }
+  }
+
+  /// Parses the state at [path] and its children into [out], parents first.
+  void _state(String key, Object? raw, String path, _State? parent,
+      Map<String, _State> out) {
     if (!_stateKeyPattern.hasMatch(key)) {
       _add('invalid_name', path,
           'state keys must match ${_stateKeyPattern.pattern}');
     }
     if (raw is! JsonMap) {
       _add('invalid_value', path, 'a state must be an object');
-      return null;
+      return;
     }
     _keys(raw, path, const {
       'type',
+      'states',
+      'initial',
+      'onDone',
       'on',
       'always',
       'entry',
@@ -298,20 +357,61 @@ final class _Parser {
       'output',
     });
 
-    final type = raw['type'] ?? 'atomic';
-    if (type != 'atomic' && type != 'final') {
-      _add('invalid_value', '$path/type', 'must be "atomic" or "final"');
+    final hasChildren = raw.containsKey('states');
+    final type = raw['type'] ?? (hasChildren ? 'compound' : 'atomic');
+    if (type != 'atomic' && type != 'compound' && type != 'final') {
+      _add('invalid_value', '$path/type',
+          'must be "atomic", "compound" or "final"');
     }
     final isFinal = type == 'final';
     if (isFinal &&
         (raw.containsKey('on') ||
             raw.containsKey('always') ||
-            raw.containsKey('invoke'))) {
+            raw.containsKey('invoke') ||
+            hasChildren)) {
       _add('final_has_transitions', path,
-          'final states cannot have on, always or invoke');
+          'final states cannot have on, always, invoke or states');
+    } else if (type == 'compound' && !hasChildren) {
+      _add('missing_field', '$path/states', 'a compound state needs states');
+    } else if (type == 'atomic' && hasChildren) {
+      _add('invalid_value', '$path/type', 'a state with states is compound');
     }
     if (isFinal && raw.containsKey('form')) {
       _add('invalid_value', '$path/form', 'final states cannot have a form');
+    }
+
+    final rawChildren = raw['states'];
+    final isCompound = hasChildren && !isFinal;
+    String? initial;
+    if (isCompound) {
+      for (final k in const ['invoke', 'form']) {
+        if (raw.containsKey(k)) {
+          _add('invalid_value', '$path/$k',
+              'only atomic states can have $k in sdflow 1');
+        }
+      }
+      if (rawChildren is! JsonMap || rawChildren.isEmpty) {
+        _add('invalid_value', '$path/states', 'must be a non-empty object');
+      } else {
+        final rawInitial = raw['initial'];
+        if (rawInitial == null) {
+          _add('missing_field', '$path/initial',
+              'a compound state needs an initial child');
+        } else if (rawInitial is! String) {
+          _add('invalid_value', '$path/initial', 'must be a state key');
+        } else if (!rawChildren.containsKey(rawInitial)) {
+          _add('unknown_initial', '$path/initial',
+              '"$rawInitial" is not a child of "$key"');
+        } else {
+          initial = rawInitial;
+        }
+      }
+    } else {
+      for (final k in const ['initial', 'onDone']) {
+        if (raw.containsKey(k)) {
+          _add('invalid_value', '$path/$k', 'only compound states have $k');
+        }
+      }
     }
 
     var meta = const <String, Object?>{};
@@ -362,9 +462,13 @@ final class _Parser {
       }
     }
 
-    return _State(
+    final node = _State(
       key: key,
+      parent: parent?.key,
       isFinal: isFinal,
+      initial: initial,
+      onDone:
+          isCompound ? _transitions(raw['onDone'], '$path/onDone') : const [],
       on: Map.unmodifiable(on),
       always: _transitions(raw['always'], '$path/always'),
       entry: _refs(raw['entry'], '$path/entry'),
@@ -377,9 +481,17 @@ final class _Parser {
           : null,
       meta: meta,
       output: output,
-      recordHistory: meta['history'] != false,
-      allowBack: meta['back'] != false,
+      // A false flag on a compound state applies to everything inside it.
+      recordHistory:
+          meta['history'] != false && (parent?.recordHistory ?? true),
+      allowBack: meta['back'] != false && (parent?.allowBack ?? true),
     );
+    out[key] = node;
+    if (isCompound && rawChildren is JsonMap) {
+      for (final e in rawChildren.entries) {
+        _state(e.key, e.value, '$path/states/${_esc(e.key)}', node, out);
+      }
+    }
   }
 
   List<_Transition> _transitions(Object? raw, String path) {
@@ -617,22 +729,47 @@ final class _Parser {
   }
 
   static List<FlowIssue> _warnings(Map<String, _State> states, String initial) {
-    final seen = {initial};
-    final pending = [initial];
-    while (pending.isNotEmpty) {
-      for (final target in states[pending.removeLast()]!.targets) {
-        if (seen.add(target)) pending.add(target);
+    Iterable<_State> lineage(_State s) sync* {
+      for (_State? n = s; n != null; n = states[n.parent]) {
+        yield n;
       }
     }
+
+    String path(_State s) => lineage(s)
+        .toList()
+        .reversed
+        .map((n) => '/states/${_esc(n.key)}')
+        .join();
+
+    // A state is active when it is entered or contains an entered state;
+    // entering a compound state enters its initial child.
+    final entered = <String>{}, active = <String>{};
+    final pending = [initial];
+    while (pending.isNotEmpty) {
+      final key = pending.removeLast();
+      if (!entered.add(key)) continue;
+      final node = states[key]!;
+      for (final s in lineage(node)) {
+        if (active.add(s.key)) pending.addAll(s.targets);
+      }
+      if (node.initial case final child?) pending.add(child);
+    }
     return List.unmodifiable([
-      for (final key in states.keys)
-        if (!seen.contains(key))
-          FlowIssue('unreachable_state', '/states/${_esc(key)}',
-              'not reachable from "$initial"'),
       for (final s in states.values)
-        if (s.form case final form? when !s.on.containsKey(form.event))
-          FlowIssue('unhandled_form_event', '/states/${_esc(s.key)}/form',
+        if (!active.contains(s.key))
+          FlowIssue(
+              'unreachable_state', path(s), 'not reachable from "$initial"'),
+      for (final s in states.values)
+        if (s.form case final form?
+            when !lineage(s).any((n) => n.on.containsKey(form.event)))
+          FlowIssue('unhandled_form_event', '${path(s)}/form',
               '"${form.event}" has no transition in "${s.key}"'),
+      for (final s in states.values)
+        if (s.initial != null &&
+            s.onDone.isEmpty &&
+            states.values.any((c) => c.parent == s.key && c.isFinal))
+          FlowIssue('unhandled_done', path(s),
+              '"${s.key}" has a final child but no onDone'),
       if (!states.values.any((s) => s.isFinal))
         const FlowIssue(
             'no_final_state', '/states', 'the flow has no final state'),

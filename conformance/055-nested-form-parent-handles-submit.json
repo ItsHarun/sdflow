@@ -1,0 +1,73 @@
+{
+  "name": "a form in a section submits through a transition declared on the section",
+  "spec": [
+    "3.11",
+    "3.10"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "sec",
+    "states": {
+      "sec": {
+        "initial": "a",
+        "on": {
+          "SUBMIT": "next"
+        },
+        "states": {
+          "a": {
+            "form": {
+              "fields": {
+                "name": {
+                  "type": "string",
+                  "required": true,
+                  "bind": "/name"
+                }
+              }
+            }
+          }
+        }
+      },
+      "next": {
+        "on": {
+          "END": "done"
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "SUBMIT",
+        "data": {}
+      },
+      "expect": {
+        "state": "a",
+        "formErrors": {
+          "name": {
+            "code": "required"
+          }
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "SUBMIT",
+        "data": {
+          "name": "Ada"
+        }
+      },
+      "expect": {
+        "state": "next",
+        "context": {
+          "name": "Ada"
+        },
+        "formErrors": {}
+      }
+    }
+  ]
+}

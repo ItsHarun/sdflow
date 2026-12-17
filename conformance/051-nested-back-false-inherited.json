@@ -1,0 +1,70 @@
+{
+  "name": "meta.back false on a section disables BACK in all its children",
+  "spec": [
+    "3.11",
+    "5.6"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "start",
+    "states": {
+      "start": {
+        "on": {
+          "GO": "sec"
+        }
+      },
+      "sec": {
+        "meta": {
+          "back": false
+        },
+        "initial": "a",
+        "states": {
+          "a": {
+            "on": {
+              "NEXT": "b"
+            }
+          },
+          "b": {}
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "GO"
+      },
+      "expect": {
+        "state": "a",
+        "history": [
+          "start"
+        ],
+        "canGoBack": false
+      }
+    },
+    {
+      "send": {
+        "type": "NEXT"
+      },
+      "expect": {
+        "state": "b",
+        "canGoBack": false
+      }
+    },
+    {
+      "back": true,
+      "expect": {
+        "state": "b",
+        "history": [
+          "start",
+          "a"
+        ]
+      }
+    }
+  ]
+}

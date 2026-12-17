@@ -1,0 +1,55 @@
+{
+  "name": "when the leaf's guards all fail, the parent's transitions are tried",
+  "spec": [
+    "3.11",
+    "5.2"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "sec",
+    "states": {
+      "sec": {
+        "initial": "a",
+        "on": {
+          "NEXT": "other"
+        },
+        "states": {
+          "a": {
+            "on": {
+              "NEXT": {
+                "target": "b",
+                "guard": "never"
+              }
+            }
+          },
+          "b": {}
+        }
+      },
+      "other": {
+        "on": {
+          "END": "done"
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "registry": {
+    "guards": {
+      "never": false
+    }
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "NEXT"
+      },
+      "expect": {
+        "state": "other"
+      }
+    }
+  ]
+}

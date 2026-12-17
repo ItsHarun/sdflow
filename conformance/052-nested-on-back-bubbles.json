@@ -1,0 +1,64 @@
+{
+  "name": "on.BACK on a section overrides history for all its children",
+  "spec": [
+    "3.11",
+    "5.6"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "sec",
+    "states": {
+      "sec": {
+        "initial": "a",
+        "on": {
+          "BACK": "exitSec"
+        },
+        "states": {
+          "a": {
+            "on": {
+              "NEXT": "b"
+            }
+          },
+          "b": {}
+        }
+      },
+      "exitSec": {
+        "on": {
+          "END": "done"
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "steps": [
+    {
+      "expect": {
+        "state": "a",
+        "history": [],
+        "canGoBack": true
+      }
+    },
+    {
+      "send": {
+        "type": "NEXT"
+      },
+      "expect": {
+        "state": "b"
+      }
+    },
+    {
+      "back": true,
+      "expect": {
+        "state": "exitSec",
+        "history": [
+          "a",
+          "b"
+        ]
+      }
+    }
+  ]
+}

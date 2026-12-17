@@ -1,0 +1,33 @@
+{
+  "name": "a compound state needs an initial child",
+  "spec": [
+    "3.11",
+    "6"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "sec",
+    "states": {
+      "sec": {
+        "states": {
+          "a": {
+            "on": {
+              "GO": "done"
+            }
+          }
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "expectIssues": [
+    {
+      "code": "missing_field",
+      "path": "/states/sec/initial"
+    }
+  ]
+}

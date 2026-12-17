@@ -1,7 +1,7 @@
 # sdflow — Core Specification
 
 > `sdflow` = "server-driven flow".
-> Status: **v0.3** (forms, §3.10; guard expressions, §3.9) · Packages: `sdflow` (pure Dart, zero dependencies) and `sdflow_flutter` (§11) · Dart SDK `^3.6.0`
+> Status: **v0.4** (nested states, §3.11; forms, §3.10; guard expressions, §3.9) · Packages: `sdflow` (pure Dart, zero dependencies) and `sdflow_flutter` (§11) · Dart SDK `^3.6.0`
 
 ---
 
@@ -33,7 +33,8 @@ v0.1 is the **pure-Dart engine only**: no Flutter, no rendering. It must be usab
 | Flutter widgets, navigation, rendering | 0.2 (`sdflow_flutter`) |
 | Forms and field validation | ✅ 0.3 (§3.10) |
 | Multi-select fields (`type: array`) | 0.3.x |
-| Nested (compound) and parallel states | 0.4+ |
+| Nested (compound) states | ✅ 0.4 (§3.11) |
+| Parallel states | Not scheduled |
 | Delayed transitions (`after`), history pseudo-states | 0.5+ |
 | Renderer adapters (Stac, genui/A2UI) | 0.5 |
 | CLI (`validate`, `simulate`, graph export) | 0.6 |
@@ -123,9 +124,9 @@ v0.1 is the **pure-Dart engine only**: no Flutter, no rendering. It must be usab
 | `sdflow` | int | ✅ | Format major version. v0.1 engines accept only `1`. |
 | `id` | string | ✅ | Flow id. `^[a-zA-Z][a-zA-Z0-9_.-]*$` |
 | `version` | string | ✅ | Opaque definition version (used to validate snapshots on restore). |
-| `initial` | string | ✅ | Key of the first state. |
+| `initial` | string | ✅ | Key of the first state. Must be a top-level state. |
 | `context` | object | — | Initial context. Default `{}`. Merged with `start(input:)` (see §5.1). |
-| `states` | object | ✅ | Map of state key → state node. At least one. |
+| `states` | object | ✅ | Map of state key → state node. At least one. States may nest (§3.11). |
 | `$schema` | string | — | Ignored by the engine. |
 
 Unknown top-level keys are **errors** (catches typos); unknown keys inside `meta` are **allowed** (renderers own them).
@@ -134,18 +135,21 @@ Unknown top-level keys are **errors** (catches typos); unknown keys inside `meta
 
 | Key | Type | Meaning |
 |---|---|---|
-| `type` | `"atomic"` \| `"final"` | Default `"atomic"`. |
+| `type` | `"atomic"` \| `"compound"` \| `"final"` | Default `"compound"` if `states` is present, else `"atomic"`. |
+| `states` | map key → state node | Child states; makes the state compound (§3.11). Non-empty. |
+| `initial` | string | **Compound states only, required.** Key of the child entered first. |
+| `onDone` | transition(s) | **Compound states only.** Taken when a `final` child is entered (§3.11). |
 | `on` | map event → transition(s) | Event transitions. Value is one transition or an ordered list. |
 | `always` | transition(s) | Eventless transitions, checked on entry (§5.4). |
 | `entry` / `exit` | action(s) | Run on entering / leaving. |
-| `invoke` | invoke | Async service started on entry (§5.5). Max one per state in v0.1. |
-| `form` | form | Fields checked when the form's event arrives (§3.10). Not on final states. |
-| `meta` | object | Free-form for renderers. Reserved keys: `view` (string), `history` (bool, default `true`: record this state for BACK), `back` (bool, default `true`: allow BACK while in this state). |
-| `output` | JSON Pointer | **Final states only.** Value reported as the flow's output. |
+| `invoke` | invoke | Async service started on entry (§5.5). Max one per state. Atomic states only. |
+| `form` | form | Fields checked when the form's event arrives (§3.10). Atomic states only. |
+| `meta` | object | Free-form for renderers. Reserved keys: `view` (string), `history` (bool, default `true`: record this state for BACK), `back` (bool, default `true`: allow BACK while in this state). On a compound state, a `false` `history` or `back` applies to every state inside it. |
+| `output` | JSON Pointer | **Final states only.** The flow's output (top-level final), or the `/event/output` of the parent's `onDone` (nested final). |
 
 Rules:
-- A `final` state must not have `on`, `always` or `invoke`.
-- State keys: `^[a-zA-Z][a-zA-Z0-9_]*$`.
+- A `final` state must not have `on`, `always`, `invoke` or `states`.
+- State keys: `^[a-zA-Z][a-zA-Z0-9_]*$`, **unique across the whole definition** at every depth.
 - Event names: `^[A-Z][A-Z0-9_.]*$`. Names starting with `sdflow.` are reserved. `BACK` is allowed but has special meaning (§5.6).
 
 ### 3.4 Transition
@@ -156,10 +160,10 @@ Rules:
 
 | Key | Type | Meaning |
 |---|---|---|
-| `target` | string? | Target state key. Omitted ⇒ **internal transition**: run actions only, no exit/entry, no history push. |
+| `target` | string? | Target state key, at any depth (§3.11). Omitted ⇒ **internal transition**: run actions only, no exit/entry, no history push. |
 | `guard` | guard ref or expression? | Transition is taken only if the guard returns `true`. A string or an object with `type`/`params` is a registered guard (§3.5); anything else is an expression (§3.9). `null` means no guard. |
 | `actions` | action(s)? | Run between exit and entry. |
-| `reenter` | bool | If `target` == current state: `true` ⇒ exit + entry run again (and invoke restarts). Default `false`. |
+| `reenter` | bool | If `target` is the state that declares the transition (or inside it): `true` ⇒ that state is exited and entered again (its invoke restarts; a compound state starts again at its `initial` child). `false` with `target` == that state ⇒ internal transition. Default `false`. |
 
 Shorthand: `"on": { "NEXT": "profile" }` ≡ `{ "target": "profile" }`.
 
@@ -330,6 +334,41 @@ events in the state leave it as it is.
 **Prefill.** `FlowForm.initialValues(context)` reads each bound field's current context
 value, so a form reached again through BACK shows what was entered (D5).
 
+### 3.11 Nested states
+
+A state with `states` is a **compound state**: a section of the flow. See
+[RFC 0003](docs/rfcs/0003-nested-states.md) for the reasoning.
+
+```json
+"kyc": {
+  "meta": { "title": "Verify identity" },
+  "initial": "kycPhone",
+  "on": { "CANCEL": "cancelled" },
+  "onDone": { "target": "checkout", "actions": [{ "type": "assign", "params": { "path": "/kyc", "from": "/event/output" } }] },
+  "states": {
+    "kycPhone":  { "meta": { "view": "phone" },  "on": { "SUBMIT": "kycOtp" } },
+    "kycOtp":    { "meta": { "view": "otp" },    "on": { "VERIFY": "kycDone" } },
+    "kycDone":   { "type": "final", "output": "/context/kycResult" }
+  }
+}
+```
+
+- The flow is always in exactly one **leaf** (an atomic or final state) and in every
+  compound state that contains it. `snapshot.state`, `history`, observer callbacks and
+  Flutter pages use leaf keys only.
+- State keys are unique across the definition, so a `target` names any state, at any
+  depth. A target inside another section is entered directly, without passing through
+  that section's `initial` child.
+- Events a leaf does not handle **bubble** to the compound states above it (§5.2). A
+  section declares a shared transition, such as `CANCEL`, once.
+- Entering a `final` child of compound state `P` means `P` is **done**: `P.onDone` is
+  selected like an eventless transition from `P` (§5.3), with `/event/output` set to the
+  child's `output`. A top-level `final` state ends the flow.
+- Only atomic states have `invoke` and `form`; only compound states have `initial` and
+  `onDone`. Parallel states and history pseudo-states are not supported.
+- `definition.pathOf(state)` and `parentOf(state)` (§4.1) let renderers find the sections
+  a step is in, e.g. to draw a stepper from a section's `meta`.
+
 ---
 
 ## 4. Public Dart API
@@ -353,8 +392,11 @@ final class FlowIssue {
   final String message;   // human-readable
 }
 
-definition.metaOf(state);  // a state's meta
-definition.formOf(state);  // a state's FlowForm, or null (§3.10)
+definition.stateKeys;       // every state key, parents before children
+definition.metaOf(state);   // a state's meta
+definition.formOf(state);   // a state's FlowForm, or null (§3.10)
+definition.pathOf(state);   // [outermost section, ..., state] (§3.11)
+definition.parentOf(state); // the containing compound state, or null
 
 final class FlowForm {
   String get event;
@@ -454,9 +496,9 @@ final class FlowSnapshot {
   final String flowId;
   final String flowVersion;
   final FlowStatus status;
-  final String? state;            // current state key (null when idle)
+  final String? state;            // current leaf state key (null when idle)
   final JsonMap context;
-  final List<String> history;     // visited states for BACK, oldest first
+  final List<String> history;     // visited leaf states for BACK, oldest first
   final Object? output;           // set when status == done
   final FlowErrorInfo? error;     // set when status == error
   final JsonMap? meta;            // current state's meta, for renderers
@@ -494,27 +536,30 @@ The observer must never be able to change engine state. If it throws, the engine
 ### 5.2 Processing an event (macrostep)
 Events are processed **one at a time**. An event sent from inside an action (or observer) is queued and processed after the current macrostep completes.
 
-For event `E` in state `S`:
-0. If `S` has a `form` and `E.type` is its event, submit it (§3.10). If it is invalid, stop.
-1. Candidates = `S.on[E.type]` in declared order. If none: `onUnhandled`, stop (no snapshot emitted).
-2. Take the **first** candidate whose guard passes (or that has no guard). If none pass: `onUnhandled`, stop.
-3. If the transition is **internal** (no `target`): run its actions → step 6.
-4. Otherwise: run `S.exit` → cancel `S`'s invoke → run transition actions → push `S` to history (§5.6) → enter target (§5.3).
+For event `E` with active leaf `L`:
+0. If `L` has a `form` and `E.type` is its event, submit it (§3.10). If it is invalid, stop.
+1. For `S` = `L`, then each compound state containing it, innermost first: candidates = `S.on[E.type]` in declared order; take the **first** whose guard passes (or that has no guard). The first `S` with such a candidate is the transition's **source**. If no level has one: `onUnhandled`, stop (no snapshot emitted).
+2. If the transition is **internal** (no `target`, or `target` is the source and `reenter` is not `true`): run its actions → step 6.
+3. Otherwise find the **domain**: the source itself if the target is the source or inside it and `reenter` is not `true`; else the deepest compound state containing both the source and the target (none if only the top level does).
+4. Run `exit` of every active state below the domain, innermost first (a leaf's invoke is cancelled when it exits) → run transition actions → push `L` to history (§5.6) → enter the target (§5.3).
 5. Actions run **in declared order**. Each `assign` is visible to later actions in the same step.
 6. Emit one snapshot on `changes`.
 
 ### 5.3 Entering a state `T` (with triggering event `E`)
-1. Set current = `T`. Clear `formErrors`.
-2. Run `T.entry`.
-3. If `T` is `final`: status → `done`, output = resolve(`T.output`), `onDone`. Stop processing further queued events.
-4. Evaluate `T.always` (§5.4). If one is taken, it is a normal transition from `T` (exit, actions, history push, enter). `T.invoke` does **not** start.
-5. Else if `T.invoke`: resolve input, start the service (§5.5).
+The states entered are those from below the domain (§5.2) down to `T`, then, while the
+last one is compound, its `initial` child. The last one, `L`, is a leaf.
+1. Set current = `L`. Clear `formErrors`.
+2. Run `entry` of each entered state, outermost first.
+3. If `L` is a top-level `final` state: status → `done`, output = resolve(`L.output`), `onDone`. Stop processing further queued events.
+4. If `L` is a `final` child of compound state `P`: select from `P.onDone` (guards apply) with event `sdflow.done.state.P`, whose `/event/output` is resolve(`L.output`). If one passes, take it as an eventless transition from `P` (§5.4) and stop. Otherwise go to step 5; the flow stays in `L`, and events still bubble to `P` and above.
+5. Evaluate eventless transitions (§5.4). If one is taken, `L.invoke` does **not** start.
+6. Else if `L.invoke`: resolve input, start the service (§5.5).
 
 ### 5.4 Eventless transitions
-- Checked on entry, and again after every internal transition in the state (its actions may have changed context).
+- Checked on entry, and again after every internal transition (its actions may have changed context): the leaf's `always` first, then each containing compound state's, innermost first. The `always` of a state is its source.
 - First passing candidate wins. If none pass, the state stays (`always` is not an error).
-- **Loop limit:** more than 100 consecutive `always` transitions in one macrostep ⇒ status `error`, code `always_loop`.
-- A state left through an `always` transition is **not** pushed to history, so decision states are invisible to BACK.
+- **Loop limit:** more than 100 `always` and `onDone` transitions in one macrostep ⇒ status `error`, code `always_loop`.
+- A state left through an `always` or `onDone` transition is **not** pushed to history, so decision states and finished sections are invisible to BACK.
 
 ### 5.5 Invoked services
 - Started on entry, after `entry` actions.
@@ -524,12 +569,12 @@ For event `E` in state `S`:
 - On **restore** into a state that has an invoke, the invoke **restarts**. Services must be idempotent or check context; this is documented as a host-app responsibility.
 
 ### 5.6 History and BACK
-- A **history push** happens when leaving state `S` for a different state through an external event transition, unless `S.meta.history == false` (use it for transient loading states) or the transition is an `always` transition.
+- A **history push** happens when leaving leaf `S` for a different leaf through an external event transition, unless `meta.history == false` on `S` or any compound state containing it (use it for transient loading states), or the transition is an `always` or `onDone` transition.
 - **Stack truncation:** when entering a state `T` that is already in history, history is cut to the entries before `T`'s last occurrence. This keeps history a clean stack: `phone → otp → RESEND → sendingOtp → otp` leaves history `[phone]`, so BACK goes to `phone`, not to `otp` again.
 - `BACK` resolution order:
-  1. If the current state defines `on.BACK`, use it like any other event (author override).
-  2. Else, if the current state's `meta.back == false` or history is empty: unhandled.
-  3. Else: pop the last history entry `H` and transition to `H`. Exit/entry actions run. **Context is not rolled back.** No history push for this transition.
+  1. If the leaf or any compound state containing it defines `on.BACK`, use it like any other event, bubbling as in §5.2 (author override).
+  2. Else, if `meta.back == false` on the leaf or any compound state containing it, or history is empty: unhandled.
+  3. Else: pop the last history entry `H` and transition from the leaf to `H` (§5.2 steps 3–4 with the leaf as source, then §5.3). Exit/entry actions run for the sections in between. **Context is not rolled back.** No history push for this transition.
 - `canGoBack` is true exactly when step 1 (`on.BACK` defined; guards not evaluated) or step 3 would apply.
 
 ### 5.7 Errors summary
@@ -548,7 +593,7 @@ For event `E` in state `S`:
 | `assign`/`increment`/form `bind` type conflict (e.g. path through a string, increment a string) | runtime | status `error`, code `assign_conflict` |
 | Service fails without `onError` | runtime | status `error` |
 | `always` loop > 100 | runtime | status `error`, code `always_loop` |
-| Snapshot id/version mismatch | `restore` | `FlowRestoreException` |
+| Snapshot id/version mismatch, or a state or history entry that is not a leaf of the definition | `restore` | `FlowRestoreException` |
 
 Once status is `done` or `error`, `send` is ignored and reported via `onUnhandled`.
 
@@ -561,15 +606,16 @@ Each rule has a stable `code`. That makes them part of the public contract and t
 | Code | Rule |
 |---|---|
 | `unsupported_version` | `sdflow` ≠ 1 |
-| `invalid_value` | Wrong JSON type, or a value outside the allowed set (e.g. `type: "middle"`). Forms: a keyword for another field type, `minimum` > `maximum`, a rule naming an unknown field, `form` on a final state |
-| `missing_field` | A required key is absent |
+| `invalid_value` | Wrong JSON type, or a value outside the allowed set (e.g. `type: "middle"`). Forms: a keyword for another field type, `minimum` > `maximum`, a rule naming an unknown field, `form` on a final state. Nesting: `type: "atomic"` with `states`, `invoke` or `form` on a compound state, `initial` or `onDone` on a non-compound state |
+| `missing_field` | A required key is absent (including `initial` on a compound state) |
+| `duplicate_state` | A state key is used more than once, at any depth |
 | `unknown_field` | Unknown key outside `meta` / `params` (including unknown field keywords and `messages` codes) |
 | `invalid_name` | State, event or ref name fails its regex |
 | `reserved_event` | Author uses `sdflow.*` as an event name |
-| `unknown_initial` | `initial` is not a state key |
+| `unknown_initial` | The top-level `initial` is not a top-level state, or a compound state's `initial` is not one of its children |
 | `unknown_target` | A transition target is not a state key |
 | `invalid_pointer` | Not a valid RFC 6901 pointer, or wrong root (`/context` or `/event`) |
-| `final_has_transitions` | A final state has `on`, `always` or `invoke` |
+| `final_has_transitions` | A final state has `on`, `always`, `invoke` or `states` |
 | `output_on_non_final` | `output` set on an atomic state |
 | `builtin_params` | A built-in action has missing or invalid params |
 | `unknown_operator` | A guard expression uses an operator outside §3.9 |
@@ -577,7 +623,8 @@ Each rule has a stable `code`. That makes them part of the public contract and t
 | `type_mismatch` | A guard expression can never type-check, or does not produce a boolean |
 | `expression_too_large` | A guard expression has more than 256 nodes or depth over 32 |
 | `invalid_pattern` | A form field's `pattern` is not a valid regular expression |
-| `unhandled_form_event` | **Warning**: a state's `form.event` has no `on` entry in that state |
+| `unhandled_form_event` | **Warning**: a state's `form.event` has no `on` entry in that state or any compound state containing it |
+| `unhandled_done` | **Warning**: a compound state has a `final` child but no `onDone` |
 | `unreachable_state` | **Warning** (reported in `definition.warnings`, not thrown) |
 | `no_final_state` | **Warning** |
 | `unknown_guard` / `unknown_action` / `unknown_service` | Engine construction only |
@@ -640,6 +687,7 @@ Runtime dependencies of `sdflow`: **none**. Dev: `test`, `lints`.
 - [x] CHANGELOG and LICENSE in place; version `0.1.0`; `pub publish --dry-run` passes
 - [x] `flow.schema.json` (JSON Schema 2020-12 for §3), validated against every fixture in CI (0.2)
 - [x] Forms (§3.10): every field and rule error code and every form load code covered by a fixture or unit test (0.3)
+- [x] Nested states (§3.11): every rule in §5.2–§5.6 that changed and every new load code covered by a fixture or unit test (0.4)
 
 ---
 
@@ -655,6 +703,7 @@ Runtime dependencies of `sdflow`: **none**. Dev: `test`, `lints`.
 | D6 | Publisher | Verified publisher `harunrashid.dev` |
 | D7 | Expression language | Strict JSONLogic subset (§3.9), shipped in 0.2. See [RFC 0001](docs/rfcs/0001-guard-expressions.md) |
 | D8 | Forms | A `form` state key with a JSON Schema-style field subset, checked by the engine (§3.10), shipped in 0.3. See [RFC 0002](docs/rfcs/0002-forms.md) |
+| D9 | Nested states | Compound states with globally unique keys, bubbling events and `onDone` (§3.11), shipped in 0.4; parallel states not scheduled. See [RFC 0003](docs/rfcs/0003-nested-states.md) |
 
 ---
 
@@ -685,6 +734,7 @@ final class FlowStep {            // what a view sees; also FlowStep.of(context)
   bool get isCurrent;
   JsonMap get context;
   JsonMap get meta;               // this state's meta (not the current state's)
+  List<String> get path;          // sections this state is in, outermost first, then the state
   bool get canGoBack;
   FlowForm? get form;             // this state's form (§3.10), or null
   JsonMap get initialValues;      // prefill: bound fields' current context values
@@ -698,8 +748,8 @@ Core addition: `FlowDefinition.metaOf(String state)` returns a state's `meta`.
 
 ### 11.2 Rendering rules (normative)
 
-1. **Pages = `[...snapshot.history, snapshot.state]`.** One `Page` per state, keyed by
-   the state key, so Flutter keeps widget state for steps still on the stack and animates
+1. **Pages = `[...snapshot.history, snapshot.state]`.** One `Page` per leaf state, keyed
+   by the state key (compound states have no page), so Flutter keeps widget state for steps still on the stack and animates
    pushes and pops.
 2. **View lookup:** `meta.view` → `views[view]`. If the state has no `view`, or the name
    is not registered: `fallback`, else an `ErrorWidget` naming the state and view.

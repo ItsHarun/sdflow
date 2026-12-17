@@ -1,0 +1,93 @@
+{
+  "name": "BACK returns to the last leaf of the previous section, re-entering it",
+  "spec": [
+    "3.11",
+    "5.6"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "one",
+    "states": {
+      "one": {
+        "initial": "a",
+        "entry": [
+          "enterOne"
+        ],
+        "on": {
+          "NEXT": "two"
+        },
+        "states": {
+          "a": {
+            "on": {
+              "MORE": "b"
+            }
+          },
+          "b": {}
+        }
+      },
+      "two": {
+        "initial": "c",
+        "exit": [
+          "exitTwo"
+        ],
+        "states": {
+          "c": {
+            "on": {
+              "END": "done"
+            }
+          }
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "registry": {
+    "actions": [
+      "enterOne",
+      "exitTwo"
+    ]
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "MORE"
+      },
+      "expect": {
+        "state": "b",
+        "history": [
+          "a"
+        ]
+      }
+    },
+    {
+      "send": {
+        "type": "NEXT"
+      },
+      "expect": {
+        "state": "c",
+        "history": [
+          "a",
+          "b"
+        ]
+      }
+    },
+    {
+      "back": true,
+      "expect": {
+        "state": "b",
+        "history": [
+          "a"
+        ],
+        "canGoBack": true,
+        "actionsCalled": [
+          "exitTwo",
+          "enterOne"
+        ]
+      }
+    }
+  ]
+}

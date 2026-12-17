@@ -720,6 +720,130 @@ void main() {
     });
   });
 
+  group('nested states', () {
+    final nested = FlowDefinition.parse(_flow({
+      'kyc': {
+        'meta': {'title': 'Verify'},
+        'initial': 'phone',
+        'onDone': 'done',
+        'states': {
+          'phone': {
+            'on': {'NEXT': 'docs'},
+          },
+          'docs': {
+            'initial': 'selfie',
+            'states': {
+              'selfie': {
+                'on': {'NEXT': 'kycDone'},
+              },
+            },
+          },
+          'kycDone': {'type': 'final'},
+        },
+      },
+      'done': {'type': 'final'},
+    }, initial: 'kyc'));
+
+    test('pathOf, parentOf and stateKeys describe the tree', () {
+      expect(nested.stateKeys,
+          ['kyc', 'phone', 'docs', 'selfie', 'kycDone', 'done']);
+      expect(nested.pathOf('selfie'), ['kyc', 'docs', 'selfie']);
+      expect(nested.pathOf('done'), ['done']);
+      expect(nested.parentOf('selfie'), 'docs');
+      expect(nested.parentOf('kyc'), isNull);
+      expect(nested.metaOf('kyc'), {'title': 'Verify'});
+      expect(() => nested.pathOf('zzz'), throwsArgumentError);
+      expect(() => nested.parentOf('zzz'), throwsArgumentError);
+      expect(nested.warnings, isEmpty);
+    });
+
+    test('observers see leaf keys only', () {
+      final seen = <String>[];
+      final engine = FlowEngine(nested,
+          registry: const FlowRegistry(), observer: _Transitions(seen))
+        ..start()
+        ..send(const FlowEvent('NEXT'))
+        ..send(const FlowEvent('NEXT'));
+      expect(seen,
+          ['null>phone', 'phone>selfie', 'selfie>kycDone', 'kycDone>done']);
+      expect(engine.snapshot.status, FlowStatus.done);
+    });
+
+    test('restore rejects a snapshot whose state is a compound state', () {
+      final engine = FlowEngine(nested, registry: const FlowRegistry())
+        ..start();
+      final json = engine.snapshot.toJson()..['state'] = 'kyc';
+      expect(
+          () => FlowEngine.restore(nested, FlowSnapshot.fromJson(json),
+              registry: const FlowRegistry()),
+          throwsA(isA<FlowRestoreException>()));
+      final history = engine.snapshot.toJson()..['history'] = ['docs'];
+      expect(
+          () => FlowEngine.restore(nested, FlowSnapshot.fromJson(history),
+              registry: const FlowRegistry()),
+          throwsA(isA<FlowRestoreException>()));
+    });
+
+    test('restore resumes inside a section', () {
+      final engine = FlowEngine(nested, registry: const FlowRegistry())
+        ..start()
+        ..send(const FlowEvent('NEXT'));
+      final resumed = FlowEngine.restore(
+          nested, FlowSnapshot.fromJson(engine.snapshot.toJson()),
+          registry: const FlowRegistry())
+        ..back();
+      expect(resumed.snapshot.state, 'phone');
+    });
+
+    test('warnings follow the nesting', () {
+      final definition = FlowDefinition.parse(_flow({
+        'sec': {
+          'initial': 'a',
+          'on': {'SUBMIT': 'out'},
+          'states': {
+            'a': {
+              'form': {
+                'fields': {
+                  'x': {'type': 'string'},
+                },
+              },
+            },
+            'lost': <String, Object?>{},
+            'secDone': {'type': 'final'},
+          },
+        },
+        'out': {'type': 'final'},
+      }, initial: 'sec'));
+      expect(definition.warnings.map((w) => (w.code, w.path)), [
+        ('unreachable_state', '/states/sec/states/lost'),
+        ('unreachable_state', '/states/sec/states/secDone'),
+        ('unhandled_done', '/states/sec'),
+      ]);
+    });
+
+    test(
+        'a target deep in a section makes its ancestors reachable, '
+        'not their initial children', () {
+      final definition = FlowDefinition.parse(_flow({
+        'a': {
+          'on': {'GO': 'deep'},
+        },
+        'sec': {
+          'initial': 'first',
+          'on': {'OUT': 'done'},
+          'states': {
+            'first': <String, Object?>{},
+            'deep': <String, Object?>{},
+          },
+        },
+        'done': {'type': 'final'},
+      }));
+      expect(definition.warnings.map((w) => (w.code, w.path)), [
+        ('unreachable_state', '/states/sec/states/first'),
+      ]);
+    });
+  });
+
   group('guard expressions', () {
     JsonMap guarded(Object? guard) => _flow({
           'a': {
@@ -832,6 +956,16 @@ final class _Recorder extends FlowObserver {
 
   @override
   void onError(FlowErrorInfo error) => errors.add(error.code);
+}
+
+final class _Transitions extends FlowObserver {
+  _Transitions(this.seen);
+
+  final List<String> seen;
+
+  @override
+  void onTransition(String? from, String to, FlowEvent event) =>
+      seen.add('$from>$to');
 }
 
 final class _Explosive extends FlowObserver {

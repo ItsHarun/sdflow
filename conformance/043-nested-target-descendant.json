@@ -1,0 +1,65 @@
+{
+  "name": "a target inside a section enters the path to it, not the section's initial child",
+  "spec": [
+    "3.11",
+    "5.2"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "start",
+    "states": {
+      "start": {
+        "on": {
+          "JUMP": "b"
+        }
+      },
+      "sec": {
+        "entry": [
+          "enterSec"
+        ],
+        "initial": "a",
+        "states": {
+          "a": {
+            "entry": [
+              "enterA"
+            ]
+          },
+          "b": {
+            "entry": [
+              "enterB"
+            ]
+          }
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "registry": {
+    "actions": [
+      "enterSec",
+      "enterA",
+      "enterB"
+    ]
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "JUMP"
+      },
+      "expect": {
+        "state": "b",
+        "history": [
+          "start"
+        ],
+        "actionsCalled": [
+          "enterSec",
+          "enterB"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "name": "moving between children of a section does not exit or re-enter the section",
+  "spec": [
+    "3.11",
+    "5.2"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "sec",
+    "states": {
+      "sec": {
+        "entry": [
+          "enterSec"
+        ],
+        "exit": [
+          "exitSec"
+        ],
+        "initial": "a",
+        "states": {
+          "a": {
+            "on": {
+              "NEXT": "b"
+            }
+          },
+          "b": {}
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "registry": {
+    "actions": [
+      "enterSec",
+      "exitSec"
+    ]
+  },
+  "steps": [
+    {
+      "expect": {
+        "state": "a",
+        "actionsCalled": [
+          "enterSec"
+        ]
+      }
+    },
+    {
+      "send": {
+        "type": "NEXT"
+      },
+      "expect": {
+        "state": "b",
+        "history": [
+          "a"
+        ],
+        "actionsCalled": []
+      }
+    }
+  ]
+}

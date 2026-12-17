@@ -117,7 +117,9 @@ final class FlowEngine {
           'definition is ${definition.id}@${definition.version}');
     }
     final state = snapshot.state;
-    final known = definition._states.containsKey;
+    bool known(String key) =>
+        definition._states[key]?.initial == null &&
+        definition._states.containsKey(key);
     if ((snapshot.status != FlowStatus.idle &&
             (state == null || !known(state))) ||
         !snapshot.history.every(known)) {
@@ -182,7 +184,11 @@ final class FlowEngine {
     _context = deepMerge(definition._context, input);
     _status = FlowStatus.active;
     _step(() {
-      _enter(definition.initial, const FlowEvent._('sdflow.init'), from: null);
+      final leaf = definition._leafOf(definition.initial);
+      _enter([
+        for (final k in definition._lineage(leaf).toList().reversed)
+          definition._states[k]!,
+      ], const FlowEvent._('sdflow.init'), from: null);
       return true;
     });
     _drain();
@@ -217,9 +223,7 @@ final class FlowEngine {
   /// Whether [back] would move the flow.
   bool get canGoBack {
     if (_status != FlowStatus.active) return false;
-    final node = _node;
-    return node.on.containsKey('BACK') ||
-        (node.allowBack && _history.isNotEmpty);
+    return _handles('BACK') || (_node.allowBack && _history.isNotEmpty);
   }
 
   /// The current state of the flow.
@@ -260,7 +264,14 @@ final class FlowEngine {
 
   // ---------------------------------------------------------------- stepping
 
+  /// The active leaf.
   _State get _node => definition._states[_state]!;
+
+  /// The active leaf and the compound states containing it, innermost first.
+  Iterable<_State> get _active =>
+      definition._lineage(_state!).map((k) => definition._states[k]!);
+
+  bool _handles(String type) => _active.any((s) => s.on.containsKey(type));
 
   bool get _isIdle => _pending == 0 && _queue.isEmpty && !_stepping;
 
@@ -309,19 +320,22 @@ final class FlowEngine {
     final node = _node;
     final event = queued.event;
     if (queued.token != null) return _processResult(node, queued);
-    if (event.type == 'BACK' && !node.on.containsKey('BACK')) {
+    if (event.type == 'BACK' && !_handles('BACK')) {
       return _processBack(node, event);
     }
     final form = node.form;
     final submitted = form != null && event.type == form.event;
     if (submitted && !_submit(node, form, event)) return true;
-    final transition = _select(node.on[event.type] ?? const [], event);
-    if (transition == null) {
-      _notify((o) => o.onUnhandled(node.key, event));
-      return submitted; // a valid submit saved its values
+    // Events bubble from the leaf up through its compound states (SPEC §5.2).
+    for (final source in _active) {
+      final transition = _select(source.on[event.type] ?? const [], event);
+      if (transition != null) {
+        _take(source, transition, event);
+        return true;
+      }
     }
-    _take(node, transition, event);
-    return true;
+    _notify((o) => o.onUnhandled(node.key, event));
+    return submitted; // a valid submit saved its values
   }
 
   /// Checks a form submit (SPEC §3.10). Valid values are saved to context;
@@ -351,8 +365,7 @@ final class FlowEngine {
       return false;
     }
     final previous = _history.removeLast();
-    _exit(node, event);
-    _enter(previous, event, from: node.key);
+    _move(node, previous, const [], event, record: false);
     return true;
   }
 
@@ -409,55 +422,110 @@ final class FlowEngine {
     }
   }
 
-  void _take(_State node, _Transition t, FlowEvent event,
+  void _take(_State source, _Transition t, FlowEvent event,
       {bool viaAlways = false}) {
     final target = t.target;
-    if (target == null || (target == node.key && !t.reenter)) {
+    if (target == null || (target == source.key && !t.reenter)) {
       _runActions(t.actions, event);
-      _checkAlways(_node, event);
+      _checkAlways(event);
       return;
     }
-    _exit(node, event);
-    _runActions(t.actions, event);
-    if (!viaAlways && node.recordHistory && target != node.key) {
-      _history.add(node.key);
+    _move(source, target, t.actions, event,
+        record: !viaAlways, reenter: t.reenter);
+  }
+
+  /// Leaves the states below the transition's domain, runs [actions], and
+  /// enters the path down to [target] and its initial children (SPEC §5.2).
+  void _move(_State source, String target, List<_Ref> actions, FlowEvent event,
+      {required bool record, bool reenter = false}) {
+    final states = definition._states;
+    final targetLine = definition._lineage(target).toList();
+    // The deepest state that stays active: the source itself when the target
+    // is inside it, else the deepest compound state containing both.
+    final String? domain;
+    if (!reenter && targetLine.contains(source.key)) {
+      domain = source.key;
+    } else {
+      final sourceAncestors = definition._lineage(source.key).skip(1).toSet();
+      domain = targetLine.skip(1).where(sourceAncestors.contains).firstOrNull;
     }
-    _enter(target, event, from: node.key);
+
+    final leaving = _node;
+    for (final s in _active.takeWhile((s) => s.key != domain)) {
+      _runActions(s.exit, event);
+      if (s.invoke != null) _cancelInvoke();
+    }
+    _runActions(actions, event);
+    final leaf = definition._leafOf(target);
+    if (record && leaving.recordHistory && leaf != leaving.key) {
+      _history.add(leaving.key);
+    }
+    final entering = [
+      ...targetLine.takeWhile((k) => k != domain).toList().reversed,
+      ...definition
+          ._lineage(leaf)
+          .takeWhile((k) => k != target)
+          .toList()
+          .reversed,
+    ];
+    _enter(entering.map((k) => states[k]!).toList(), event, from: leaving.key);
   }
 
-  void _exit(_State node, FlowEvent event) {
-    _runActions(node.exit, event);
-    _cancelInvoke();
-  }
-
-  void _enter(String key, FlowEvent event, {required String? from}) {
+  /// Enters [path], outermost first; its last element is a leaf.
+  void _enter(List<_State> path, FlowEvent event, {required String? from}) {
+    final node = path.last;
+    final key = node.key;
     final seen = _history.lastIndexOf(key);
     if (seen >= 0) _history = _history.sublist(0, seen);
     _state = key;
     _formErrors = const {};
     _notify((o) => o.onTransition(from, key, event));
-    final node = _node;
-    _runActions(node.entry, event);
+    for (final s in path) {
+      _runActions(s.entry, event);
+    }
     if (node.isFinal) {
-      _status = FlowStatus.done;
-      _output = copyJson(node.output?.read(_scope(event)), frozen: true);
-      _notify((o) => o.onDone(_output));
+      final output = copyJson(node.output?.read(_scope(event)), frozen: true);
+      final parent = node.parent;
+      if (parent == null) {
+        _status = FlowStatus.done;
+        _output = output;
+        _notify((o) => o.onDone(_output));
+        return;
+      }
+      // A section is done (SPEC §5.4): its onDone is an eventless transition.
+      final section = definition._states[parent]!;
+      final done = FlowEvent._('sdflow.done.state.$parent', output: output);
+      final transition = _select(section.onDone, done);
+      if (transition != null) {
+        _countEventless();
+        _take(section, transition, done, viaAlways: true);
+        return;
+      }
+      _checkAlways(event);
       return;
     }
-    if (_checkAlways(node, event)) return;
+    if (_checkAlways(event)) return;
     if (node.invoke != null) _startInvoke(node, event);
   }
 
-  bool _checkAlways(_State node, FlowEvent event) {
-    if (node.always.isEmpty) return false;
-    final transition = _select(node.always, event);
-    if (transition == null) return false;
+  /// Takes the first passing `always` transition, leaf first (SPEC §5.4).
+  bool _checkAlways(FlowEvent event) {
+    for (final source in _active) {
+      if (source.always.isEmpty) continue;
+      final transition = _select(source.always, event);
+      if (transition == null) continue;
+      _countEventless();
+      _take(source, transition, event, viaAlways: true);
+      return true;
+    }
+    return false;
+  }
+
+  void _countEventless() {
     if (++_alwaysCount > _maxAlwaysPerStep) {
       _fail(const FlowErrorInfo('always_loop',
           'more than $_maxAlwaysPerStep eventless transitions in one step'));
     }
-    _take(node, transition, event, viaAlways: true);
-    return true;
   }
 
   // ----------------------------------------------------------------- actions

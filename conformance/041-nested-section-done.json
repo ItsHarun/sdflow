@@ -1,0 +1,86 @@
+{
+  "name": "entering a final child takes the parent's onDone with the child's output",
+  "spec": [
+    "3.11",
+    "5.3",
+    "5.6"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "sec",
+    "states": {
+      "sec": {
+        "initial": "a",
+        "onDone": {
+          "target": "next",
+          "actions": [
+            {
+              "type": "assign",
+              "params": {
+                "path": "/result",
+                "from": "/event/output"
+              }
+            }
+          ]
+        },
+        "states": {
+          "a": {
+            "on": {
+              "FINISH": {
+                "target": "secDone",
+                "actions": [
+                  {
+                    "type": "assign",
+                    "params": {
+                      "path": "/answer",
+                      "value": 42
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "secDone": {
+            "type": "final",
+            "output": "/context/answer"
+          }
+        }
+      },
+      "next": {
+        "on": {
+          "END": "done"
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "FINISH"
+      },
+      "expect": {
+        "state": "next",
+        "status": "active",
+        "context": {
+          "answer": 42,
+          "result": 42
+        },
+        "history": [
+          "a"
+        ]
+      }
+    },
+    {
+      "back": true,
+      "expect": {
+        "state": "a",
+        "history": []
+      }
+    }
+  ]
+}

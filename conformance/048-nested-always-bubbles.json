@@ -1,0 +1,81 @@
+{
+  "name": "eventless transitions on a parent are checked after the leaf's, and after internal transitions",
+  "spec": [
+    "3.11",
+    "5.4"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "sec",
+    "context": {
+      "n": 0
+    },
+    "states": {
+      "sec": {
+        "initial": "a",
+        "always": {
+          "target": "next",
+          "guard": {
+            ">=": [
+              {
+                "var": "context.n"
+              },
+              2
+            ]
+          }
+        },
+        "states": {
+          "a": {
+            "on": {
+              "INC": {
+                "actions": [
+                  {
+                    "type": "increment",
+                    "params": {
+                      "path": "/n"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "next": {
+        "on": {
+          "END": "done"
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "INC"
+      },
+      "expect": {
+        "state": "a",
+        "context": {
+          "n": 1
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "INC"
+      },
+      "expect": {
+        "state": "next",
+        "context": {
+          "n": 2
+        },
+        "history": []
+      }
+    }
+  ]
+}

@@ -1,0 +1,67 @@
+{
+  "name": "a section targeting itself without reenter is internal: actions only",
+  "spec": [
+    "3.11",
+    "3.4"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "sec",
+    "states": {
+      "sec": {
+        "exit": [
+          "exitSec"
+        ],
+        "initial": "a",
+        "on": {
+          "PING": {
+            "target": "sec",
+            "actions": [
+              "pinged"
+            ]
+          }
+        },
+        "states": {
+          "a": {
+            "on": {
+              "NEXT": "b"
+            }
+          },
+          "b": {}
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "registry": {
+    "actions": [
+      "exitSec",
+      "pinged"
+    ]
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "NEXT"
+      },
+      "expect": {
+        "state": "b"
+      }
+    },
+    {
+      "send": {
+        "type": "PING"
+      },
+      "expect": {
+        "state": "b",
+        "actionsCalled": [
+          "pinged"
+        ]
+      }
+    }
+  ]
+}

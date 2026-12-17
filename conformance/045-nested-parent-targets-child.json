@@ -1,0 +1,76 @@
+{
+  "name": "a parent transition to its own child exits the leaf but not the parent",
+  "spec": [
+    "3.11",
+    "5.2"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "sec",
+    "states": {
+      "sec": {
+        "entry": [
+          "enterSec"
+        ],
+        "exit": [
+          "exitSec"
+        ],
+        "initial": "a",
+        "on": {
+          "RESTART": "a"
+        },
+        "states": {
+          "a": {
+            "entry": [
+              "enterA"
+            ],
+            "on": {
+              "NEXT": "b"
+            }
+          },
+          "b": {
+            "exit": [
+              "exitB"
+            ]
+          }
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "registry": {
+    "actions": [
+      "enterSec",
+      "exitSec",
+      "enterA",
+      "exitB"
+    ]
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "NEXT"
+      },
+      "expect": {
+        "state": "b"
+      }
+    },
+    {
+      "send": {
+        "type": "RESTART"
+      },
+      "expect": {
+        "state": "a",
+        "history": [],
+        "actionsCalled": [
+          "exitB",
+          "enterA"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+{
+  "name": "entering a compound state enters its initial child, outer entry first",
+  "spec": [
+    "3.11",
+    "5.3"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "sec",
+    "states": {
+      "sec": {
+        "entry": [
+          "enterSec"
+        ],
+        "initial": "a",
+        "states": {
+          "a": {
+            "entry": [
+              "enterA"
+            ],
+            "on": {
+              "NEXT": "b"
+            }
+          },
+          "b": {}
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "registry": {
+    "actions": [
+      "enterSec",
+      "enterA"
+    ]
+  },
+  "steps": [
+    {
+      "expect": {
+        "state": "a",
+        "status": "active",
+        "actionsCalled": [
+          "enterSec",
+          "enterA"
+        ],
+        "history": []
+      }
+    }
+  ]
+}

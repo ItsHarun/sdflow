@@ -1,0 +1,34 @@
+{
+  "name": "targets inside a section are checked against every state key",
+  "spec": [
+    "3.11",
+    "6"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "sec",
+    "states": {
+      "sec": {
+        "initial": "a",
+        "states": {
+          "a": {
+            "on": {
+              "GO": "nowhere"
+            }
+          }
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "expectIssues": [
+    {
+      "code": "unknown_target",
+      "path": "/states/sec/states/a/on/GO"
+    }
+  ]
+}

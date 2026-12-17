@@ -36,6 +36,16 @@ must_fail_fields = {
     "unknown type": {"type": "date"},
 }
 
+# State shapes the schema must reject (the engine reports these at load).
+leaf = {"on": {"GO": "done"}}
+must_fail_states = {
+    "compound without initial": {"states": {"b": leaf}},
+    "compound with invoke": {"initial": "b", "states": {"b": leaf}, "invoke": {"src": "load"}},
+    "atomic with onDone": {"onDone": "done", "on": {"GO": "done"}},
+    "type atomic with states": {"type": "atomic", "initial": "b", "states": {"b": leaf}},
+    "final with states": {"type": "final", "initial": "b", "states": {"b": leaf}},
+}
+
 failures = 0
 for name, definition in definitions:
     for error in validator.iter_errors(definition):
@@ -56,6 +66,14 @@ for label, field in must_fail_fields.items():
         failures += 1
         print(f"schema accepted an invalid field: {label}")
 
+for label, state in must_fail_states.items():
+    flow = {"sdflow": 1, "id": "t", "version": "1", "initial": "a",
+            "states": {"a": state, "done": {"type": "final"}}}
+    if validator.is_valid(flow):
+        failures += 1
+        print(f"schema accepted an invalid state: {label}")
+
 print(f"{len(definitions)} definitions, {len(must_fail)} invalid guards and "
-      f"{len(must_fail_fields)} invalid fields checked, {failures} failures")
+      f"{len(must_fail_fields)} invalid fields and "
+      f"{len(must_fail_states)} invalid states checked, {failures} failures")
 sys.exit(1 if failures else 0)

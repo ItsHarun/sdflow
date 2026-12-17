@@ -1,0 +1,74 @@
+{
+  "name": "an event the leaf does not handle is taken from its parent; exits run inner to outer",
+  "spec": [
+    "3.11",
+    "5.2"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "t",
+    "version": "1",
+    "initial": "sec",
+    "states": {
+      "sec": {
+        "exit": [
+          "exitSec"
+        ],
+        "initial": "a",
+        "on": {
+          "CANCEL": {
+            "target": "cancelled",
+            "actions": [
+              "onCancel"
+            ]
+          }
+        },
+        "states": {
+          "a": {
+            "exit": [
+              "exitA"
+            ]
+          }
+        }
+      },
+      "cancelled": {
+        "entry": [
+          "enterCancelled"
+        ],
+        "on": {
+          "END": "done"
+        }
+      },
+      "done": {
+        "type": "final"
+      }
+    }
+  },
+  "registry": {
+    "actions": [
+      "exitSec",
+      "exitA",
+      "onCancel",
+      "enterCancelled"
+    ]
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "CANCEL"
+      },
+      "expect": {
+        "state": "cancelled",
+        "history": [
+          "a"
+        ],
+        "actionsCalled": [
+          "exitA",
+          "exitSec",
+          "onCancel",
+          "enterCancelled"
+        ]
+      }
+    }
+  ]
+}
