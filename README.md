@@ -87,7 +87,9 @@ navigation after payment, all from the server.
 - **Sections.** Group steps into nested states. A section declares shared transitions
   such as cancel once, and says where the flow goes when it finishes, so sections can be
   swapped without rewiring the rest of the flow.
-- **Real back navigation. History, steps excluded from history (`meta.history: false`)
+- **Time in the flow.** Codes that expire, cooldowns and timeouts are part of the
+  definition (`after`), and their deadlines survive an app restart.
+- **Real back navigation.** History, steps excluded from history (`meta.history: false`)
   and steps that lock back (`meta.back: false`) behave the same for the iOS swipe, the
   AppBar button and Android system back.
 - **Deterministic and resumable.** One event at a time, run to completion. Snapshots
@@ -111,8 +113,9 @@ channels; releases are also checked on 3.32, 3.35, 3.47 and 3.50.
 | 0.2 ✅ | Inline guard expressions (strict JSONLogic subset), JSON Schema |
 | 0.3 ✅ | Forms and field validation |
 | 0.4 ✅ | Nested states |
-| 0.5 | Delayed transitions; adapters for Stac and genui/A2UI |
-| 0.6 | CLI: `validate`, `simulate`, graph export |
+| 0.5 ✅ | Delayed transitions |
+| 0.6 | Adapters for Stac and genui/A2UI |
+| 0.7 | CLI: `validate`, `simulate`, graph export |
 
 ## Contributing
 

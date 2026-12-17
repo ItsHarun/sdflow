@@ -1,3 +1,9 @@
+## 0.5.0
+
+- Requires `sdflow` 0.5.0, so flows can use delayed transitions; a timer moves the page
+  like any other transition. `FlowStep.timers` lists the running timers of the step and
+  its sections while it is current, so a view can draw a countdown from `due`.
+
 ## 0.4.0
 
 - Requires `sdflow` 0.4.0, so flows can use nested states. Pages stay one per step

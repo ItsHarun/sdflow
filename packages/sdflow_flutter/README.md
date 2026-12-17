@@ -15,7 +15,7 @@ swipe, AppBar back, Android system back) stays in sync with the flow.
 
 **[Try it in your browser](https://itsharun.github.io/sdflow/)**: edit a flow as JSON and watch it run live, with its state and event log.
 
-> **Status:** 0.4. Breaking changes may still come in 0.x minor versions.
+> **Status:** 0.5. Breaking changes may still come in 0.x minor versions.
 
 ## Usage
 
@@ -72,6 +72,13 @@ Inside a section (a nested state), `step.path` names the sections around the ste
 
 ```dart
 final section = step.engine.definition.metaOf(step.path.first); // e.g. {"title": "Delivery"}
+```
+
+A state with `after` (delayed transitions) moves on by itself. `step.timers` says when,
+for a countdown:
+
+```dart
+final left = step.timers.first.due.difference(DateTime.now().toUtc());
 ```
 
 See [the example](https://github.com/ItsHarun/sdflow/blob/main/packages/sdflow_flutter/example/main.dart)

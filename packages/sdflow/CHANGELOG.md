@@ -1,3 +1,19 @@
+## 0.5.0
+
+- Delayed transitions: a state can have `after`, a map from a delay in milliseconds to
+  transition(s), e.g. `"after": { "300000": "expired" }` (SPEC §3.12). Guards, internal
+  transitions, `reenter` and timers on sections all work.
+- Timers start when their state is entered and are cancelled when it is exited, so a
+  timer never moves a flow from a state it already left. They fire in a fixed order and
+  do not repeat (SPEC §5.8).
+- `FlowSnapshot.timers` lists running timers as `FlowTimer(state, delay, due)`. Restore
+  resumes each for the time it had left, so deadlines survive an app restart. Snapshots
+  from 0.4 start their timers afresh.
+- `FlowEngine` and `FlowEngine.restore` take an optional `now` clock, for tests.
+  `settled` does not wait for timers.
+- `flow.schema.json` covers `after`; 17 new conformance fixtures, which now run on a
+  virtual clock (`{"advance": ms}` steps, `expect.timers`).
+
 ## 0.4.0
 
 - Nested states: a state with `states` and `initial` is a compound state, a section of
