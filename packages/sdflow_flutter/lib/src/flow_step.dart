@@ -60,6 +60,18 @@ final class FlowStep {
   Map<String, FieldError> get formErrors =>
       isCurrent ? snapshot.formErrors : const {};
 
+  /// The running delayed transitions (SPEC §3.12) of [state] and of the
+  /// sections it is in, soonest first. Empty unless [state] is current. Use
+  /// [FlowTimer.due] to draw a countdown such as "Resend in 0:24".
+  List<FlowTimer> get timers {
+    if (!isCurrent) return const [];
+    final path = this.path;
+    return [
+      for (final t in snapshot.timers)
+        if (path.contains(t.state)) t
+    ];
+  }
+
   /// Whether [back] would move the flow.
   bool get canGoBack => engine.canGoBack;
 
