@@ -106,7 +106,9 @@ class Inspector extends StatelessWidget {
           Icon(statusIcon, size: 18, color: statusColor),
           const SizedBox(width: Ds.s2),
           Expanded(
-            child: Text('${s.state ?? '-'} · ${s.status.name}',
+            child: Text(
+                '${s.state == null ? '-' : engine!.definition.pathOf(s.state!).join(' › ')}'
+                ' · ${s.status.name}',
                 style: mono(context)),
           ),
         ]),

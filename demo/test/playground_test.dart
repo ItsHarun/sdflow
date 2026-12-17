@@ -70,6 +70,53 @@ void main() {
     expect(find.text('Finished'), findsOneWidget);
   });
 
+  testWidgets('the checkout preset runs through its sections', (tester) async {
+    await _pump(tester);
+    await tester.tap(find.byType(DropdownButton<Preset>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Checkout in sections').last);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Check out'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delivery · Step 1 of 2'), findsOneWidget);
+    expect(find.textContaining('delivery › address'), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextField, 'Street'), '1 Main');
+    await tester.enterText(find.widgetWithText(TextField, 'Postcode'), '12345');
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delivery · Step 2 of 2'), findsOneWidget);
+
+    await tester.tap(find.text('This evening'));
+    await tester.pumpAndSettle();
+    expect(find.text('Payment · Step 1 of 1'), findsOneWidget);
+    await tester.enterText(
+        find.widgetWithText(TextField, 'Card number'), '4242424242424242');
+    await tester.tap(find.text(r'Pay $18.50'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1100));
+    await tester.pumpAndSettle();
+    expect(find.text('Order placed'), findsOneWidget);
+    expect(find.textContaining('"slot": "evening"'), findsAtLeastNWidgets(1));
+  });
+
+  testWidgets('cancel bubbles from a step to its section', (tester) async {
+    await _pump(tester);
+    await tester.tap(find.byType(DropdownButton<Preset>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Checkout in sections').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Check out'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Street'), '1 Main');
+    await tester.enterText(find.widgetWithText(TextField, 'Postcode'), '12345');
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel the order'));
+    await tester.pumpAndSettle();
+    expect(find.text('Order cancelled'), findsOneWidget);
+  });
+
   testWidgets('editing reports problems and keeps the last valid flow',
       (tester) async {
     await _pump(tester);

@@ -53,6 +53,26 @@ class _Screen extends StatelessWidget {
   final List<Widget> children;
   final Widget? bottom;
 
+  /// "Delivery · Step 2 of 3" when the step is inside a section (SPEC §3.11):
+  /// the section's `meta.title`, and the position among its children that
+  /// have a view and are recorded for BACK.
+  String? _section() {
+    final path = step.path;
+    if (path.length < 2) return null;
+    final definition = step.engine.definition;
+    final parent = path[path.length - 2];
+    final title = _text(definition.metaOf(parent), 'title') ?? parent;
+    final steps = [
+      for (final key in definition.stateKeys)
+        if (definition.parentOf(key) == parent &&
+            definition.metaOf(key)['view'] != null &&
+            definition.metaOf(key)['history'] != false)
+          key,
+    ];
+    final index = steps.indexOf(step.state);
+    return index < 0 ? title : '$title · Step ${index + 1} of ${steps.length}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
@@ -62,6 +82,11 @@ class _Screen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(Ds.s6, Ds.s2, Ds.s6, Ds.s6),
         children: [
+          if (_section() case final section?) ...[
+            Text(section,
+                style: text.labelLarge!.copyWith(color: scheme.primary)),
+            const SizedBox(height: Ds.s1),
+          ],
           if (title != null)
             Text(title!,
                 style:

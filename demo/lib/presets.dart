@@ -6,6 +6,7 @@ const presets = <Preset>[
   (name: 'Age gate', json: _ageGate),
   (name: 'Sign in with a code', json: _signIn),
   (name: 'Feedback', json: _feedback),
+  (name: 'Checkout in sections', json: _checkout),
 ];
 
 const _ageGate = r'''{
@@ -234,3 +235,106 @@ const _feedback = r'''{
   }
 }
 ''';
+
+const _checkout = r'''{
+  "sdflow": 1,
+  "id": "checkout",
+  "version": "1",
+  "initial": "cart",
+  "states": {
+    "cart": {
+      "meta": {
+        "view": "message",
+        "title": "Your cart",
+        "body": "2 items · $18.50. Checkout has two sections, Delivery and Payment. Each section is a state with its own states.",
+        "action": { "label": "Check out", "event": "NEXT" }
+      },
+      "on": { "NEXT": "delivery" }
+    },
+    "delivery": {
+      "meta": { "title": "Delivery" },
+      "initial": "address",
+      "on": { "CANCEL": "cancelled" },
+      "onDone": {
+        "target": "payment",
+        "actions": [{ "type": "assign", "params": { "path": "/slot", "from": "/event/output" } }]
+      },
+      "states": {
+        "address": {
+          "meta": { "view": "form", "title": "Where to?", "submit": { "label": "Continue" } },
+          "form": {
+            "fields": {
+              "street": { "type": "string", "title": "Street", "required": true, "maxLength": 80, "bind": "/address/street" },
+              "postcode": {
+                "type": "string",
+                "title": "Postcode",
+                "required": true,
+                "pattern": "^[0-9]{5}$",
+                "maxLength": 5,
+                "bind": "/address/postcode",
+                "messages": { "pattern": "Use 5 digits" }
+              }
+            }
+          },
+          "on": { "SUBMIT": "slot" }
+        },
+        "slot": {
+          "meta": {
+            "view": "choice",
+            "title": "When?",
+            "body": "Cancel is handled by the Delivery section, not by this step.",
+            "options": [
+              { "label": "As soon as possible", "event": "PICK", "data": { "slot": "asap" } },
+              { "label": "This evening", "event": "PICK", "data": { "slot": "evening" } },
+              { "label": "Cancel the order", "event": "CANCEL" }
+            ]
+          },
+          "on": { "PICK": "deliveryDone" }
+        },
+        "deliveryDone": { "type": "final", "output": "/event/data/slot" }
+      }
+    },
+    "payment": {
+      "meta": { "title": "Payment" },
+      "initial": "card",
+      "onDone": "placed",
+      "states": {
+        "card": {
+          "meta": {
+            "view": "form",
+            "title": "Card details",
+            "body": "Not a real payment: any 16 digits work.",
+            "submit": { "label": "Pay $18.50" }
+          },
+          "form": {
+            "fields": {
+              "card": {
+                "type": "string",
+                "title": "Card number",
+                "required": true,
+                "pattern": "^[0-9]{16}$",
+                "maxLength": 16,
+                "messages": { "pattern": "Use 16 digits" }
+              }
+            }
+          },
+          "on": { "SUBMIT": "paying" }
+        },
+        "paying": {
+          "meta": { "view": "loading", "title": "Paying", "history": false },
+          "invoke": { "src": "wait", "input": { "ms": { "value": 1000 } }, "onDone": "paid" }
+        },
+        "paid": { "type": "final" }
+      }
+    },
+    "cancelled": {
+      "type": "final",
+      "meta": { "view": "message", "title": "Order cancelled", "body": "CANCEL bubbled up from the step to the Delivery section." }
+    },
+    "placed": {
+      "type": "final",
+      "meta": { "view": "message", "title": "Order placed", "body": "The flow's output is in the inspector." },
+      "output": "/context"
+    }
+  }
+}''';
