@@ -27,21 +27,22 @@ class FlowLog extends FlowObserver with ChangeNotifier {
 
   @override
   void onTransition(String? from, String to, FlowEvent event) => add(
-      LogKind.transition,
-      from == null ? 'start → $to' : '${event.type}  $from → $to');
+    LogKind.transition,
+    from == null ? 'start → $to' : '${event.type}  $from → $to',
+  );
 
   @override
-  void onUnhandled(String state, FlowEvent event) => add(LogKind.ignored,
-      '${event.type} ignored in "$state": no transition matched');
+  void onUnhandled(String state, FlowEvent event) => add(
+    LogKind.ignored,
+    '${event.type} ignored in "$state": no transition matched',
+  );
 
   @override
   void onFormInvalid(String state, Map<String, FieldError> errors) => add(
-      LogKind.ignored,
-      'form in "$state" rejected: '
-      '${[
-        for (final e in errors.entries)
-          '${e.key.isEmpty ? 'rule' : e.key} ${e.value.code}'
-      ].join(', ')}');
+    LogKind.ignored,
+    'form in "$state" rejected: '
+    '${[for (final e in errors.entries) '${e.key.isEmpty ? 'rule' : e.key} ${e.value.code}'].join(', ')}',
+  );
 
   @override
   void onInvokeStart(String invokeId, JsonMap input) =>
@@ -50,10 +51,11 @@ class FlowLog extends FlowObserver with ChangeNotifier {
   @override
   void onInvokeEnd(String invokeId, {Object? output, FlowErrorInfo? error}) =>
       add(
-          error == null ? LogKind.service : LogKind.error,
-          error == null
-              ? '$invokeId done ${_json(output)}'
-              : '$invokeId failed: ${error.code}');
+        error == null ? LogKind.service : LogKind.error,
+        error == null
+            ? '$invokeId done ${_json(output)}'
+            : '$invokeId failed: ${error.code}',
+      );
 
   @override
   void onError(FlowErrorInfo error) =>
@@ -102,27 +104,36 @@ class Inspector extends StatelessWidget {
       padding: const EdgeInsets.all(Ds.s4),
       children: [
         const _Heading('State'),
-        Row(children: [
-          Icon(statusIcon, size: 18, color: statusColor),
-          const SizedBox(width: Ds.s2),
-          Expanded(
-            child: Text(
+        Row(
+          children: [
+            Icon(statusIcon, size: 18, color: statusColor),
+            const SizedBox(width: Ds.s2),
+            Expanded(
+              child: Text(
                 '${s.state == null ? '-' : engine!.definition.pathOf(s.state!).join(' › ')}'
                 ' · ${s.status.name}',
-                style: mono(context)),
-          ),
-        ]),
+                style: mono(context),
+              ),
+            ),
+          ],
+        ),
         if (s.error case final error?) ...[
           const SizedBox(height: Ds.s2),
-          Text('${error.code}: ${error.message}',
-              style: mono(context, color: scheme.error)),
+          Text(
+            '${error.code}: ${error.message}',
+            style: mono(context, color: scheme.error),
+          ),
         ],
         const _Heading('Context'),
         SelectableText(_pretty(s.context), style: mono(context)),
         const _Heading('History'),
-        Text(s.history.isEmpty ? 'empty' : s.history.join(' → '),
-            style: mono(context,
-                color: s.history.isEmpty ? scheme.onSurfaceVariant : null)),
+        Text(
+          s.history.isEmpty ? 'empty' : s.history.join(' → '),
+          style: mono(
+            context,
+            color: s.history.isEmpty ? scheme.onSurfaceVariant : null,
+          ),
+        ),
         if (s.status == FlowStatus.done) ...[
           const _Heading('Output'),
           SelectableText(_pretty(s.output), style: mono(context)),
@@ -156,11 +167,11 @@ class _LogRow extends StatelessWidget {
         children: [
           SizedBox(
             width: 76,
-            child: Text(line.kind.name,
-                style: Theme.of(context)
-                    .textTheme
-                    .labelSmall!
-                    .copyWith(color: color, height: 18 / 11)),
+            child: Text(
+              line.kind.name,
+              style: Theme.of(context).textTheme.labelSmall!
+                  .copyWith(color: color, height: 18 / 11),
+            ),
           ),
           Expanded(child: SelectableText(line.text, style: mono(context))),
         ],
@@ -176,13 +187,13 @@ class _Heading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(top: Ds.s6, bottom: Ds.s2),
-        child: Text(text,
-            style: Theme.of(context)
-                .textTheme
-                .titleSmall!
-                .copyWith(fontWeight: FontWeight.w600)),
-      );
+    padding: const EdgeInsets.only(top: Ds.s6, bottom: Ds.s2),
+    child: Text(
+      text,
+      style: Theme.of(context).textTheme.titleSmall!
+          .copyWith(fontWeight: FontWeight.w600),
+    ),
+  );
 }
 
 class _Empty extends StatelessWidget {
@@ -192,12 +203,13 @@ class _Empty extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(Ds.s6),
-          child: Text(text,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant)),
-        ),
-      );
+    child: Padding(
+      padding: const EdgeInsets.all(Ds.s6),
+      child: Text(
+        text,
+        textAlign: TextAlign.center,
+        style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+      ),
+    ),
+  );
 }

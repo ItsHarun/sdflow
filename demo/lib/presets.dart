@@ -7,6 +7,7 @@ const presets = <Preset>[
   (name: 'Sign in with a code', json: _signIn),
   (name: 'Feedback', json: _feedback),
   (name: 'Checkout in sections', json: _checkout),
+  (name: 'Sign in with A2UI', json: _a2uiSignIn),
 ];
 
 const _ageGate = r'''{
@@ -346,6 +347,93 @@ const _checkout = r'''{
     "placed": {
       "type": "final",
       "meta": { "view": "message", "title": "Order placed", "body": "The flow's output is in the inspector." },
+      "output": "/context"
+    }
+  }
+}''';
+
+const _a2uiSignIn = r'''{
+  "sdflow": 1,
+  "id": "a2ui-sign-in",
+  "version": "1",
+  "initial": "phone",
+  "states": {
+    "phone": {
+      "meta": {
+        "view": "a2ui",
+        "a2ui": {
+          "dataModel": { "form": { "phone": "" } },
+          "components": [
+            { "id": "root", "component": "Column", "children": ["title", "intro", "field", "error", "send"] },
+            { "id": "title", "component": "Text", "text": "## Sign in" },
+            { "id": "intro", "component": "Text", "text": "This screen is A2UI JSON in meta.a2ui. Change it in the editor." },
+            { "id": "field", "component": "TextField", "label": "Phone number", "variant": "number",
+              "value": { "@path": "/form/phone" } },
+            { "id": "error", "component": "Text", "variant": "caption",
+              "text": { "@path": "/sdflow/errors/phone/message" } },
+            { "id": "send", "component": "Button", "variant": "primary", "child": "send_label",
+              "action": { "event": { "name": "SUBMIT", "context": { "phone": { "@path": "/form/phone" } } } } },
+            { "id": "send_label", "component": "Text", "text": "Send code" }
+          ]
+        }
+      },
+      "form": {
+        "fields": {
+          "phone": {
+            "type": "string",
+            "required": true,
+            "pattern": "^[0-9]{7,15}$",
+            "maxLength": 15,
+            "bind": "/phone",
+            "messages": { "required": "Enter your phone number", "pattern": "Use 7 to 15 digits" }
+          }
+        }
+      },
+      "on": { "SUBMIT": "sending" }
+    },
+    "sending": {
+      "meta": { "view": "loading", "title": "Sending a code", "history": false },
+      "invoke": { "src": "wait", "input": { "ms": { "value": 1200 } }, "onDone": "code" }
+    },
+    "code": {
+      "meta": {
+        "view": "a2ui",
+        "a2ui": {
+          "dataModel": { "form": { "code": "" } },
+          "components": [
+            { "id": "root", "component": "Column", "children": ["title", "sent", "field", "error", "verify", "change"] },
+            { "id": "title", "component": "Text", "text": "## Enter the code" },
+            { "id": "sent", "component": "Text",
+              "text": { "@call": "formatString", "args": { "value": "Sent to ${/sdflow/context/phone}. It's 123456." } } },
+            { "id": "field", "component": "TextField", "label": "6-digit code", "variant": "number",
+              "value": { "@path": "/form/code" } },
+            { "id": "error", "component": "Text", "variant": "caption",
+              "text": { "@path": "/sdflow/errors/code/message" } },
+            { "id": "verify", "component": "Button", "variant": "primary", "child": "verify_label",
+              "action": { "event": { "name": "SUBMIT", "context": { "code": { "@path": "/form/code" } } } } },
+            { "id": "verify_label", "component": "Text", "text": "Verify" },
+            { "id": "change", "component": "Button", "variant": "borderless", "child": "change_label",
+              "action": { "event": { "name": "BACK" } } },
+            { "id": "change_label", "component": "Text", "text": "Change number" }
+          ]
+        }
+      },
+      "form": {
+        "fields": {
+          "code": {
+            "type": "string",
+            "required": true,
+            "pattern": "^123456$",
+            "maxLength": 6,
+            "messages": { "pattern": "That code is not right" }
+          }
+        }
+      },
+      "on": { "SUBMIT": "signedIn" }
+    },
+    "signedIn": {
+      "type": "final",
+      "meta": { "view": "message", "title": "Signed in", "body": "Both A2UI screens sent their input to the flow." },
       "output": "/context"
     }
   }

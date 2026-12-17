@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:google_fonts/google_fonts.dart';
+import 'package:material_ui/material_ui.dart' as mui;
 
 /// Design tokens the Material theme has no slot for: the 4-pt spacing scale,
 /// radii, and a few semantic colours.
@@ -53,22 +54,22 @@ ThemeData buildTheme(Brightness brightness) {
   Color c(int light, int darkValue) => Color(dark ? darkValue : light);
 
   const accent = Color(0xFF0071E3);
-  final scheme =
-      ColorScheme.fromSeed(seedColor: accent, brightness: brightness).copyWith(
-    primary: accent,
-    onPrimary: const Color(0xFFFFFFFF),
-    surface: c(0xFFFFFFFF, 0xFF000000),
-    onSurface: c(0xFF1D1D1F, 0xFFF5F5F7),
-    onSurfaceVariant: c(0xFF6E6E73, 0xFFA1A1A6),
-    outline: c(0xFF86868B, 0xFF7C7C80),
-    outlineVariant: c(0xFFD2D2D7, 0xFF38383A),
-    error: c(0xFFD70015, 0xFFFF6961),
-    surfaceContainerLowest: c(0xFFFFFFFF, 0xFF000000),
-    surfaceContainerLow: c(0xFFF5F5F7, 0xFF161617),
-    surfaceContainer: c(0xFFFFFFFF, 0xFF1C1C1E),
-    surfaceContainerHigh: c(0xFFFFFFFF, 0xFF2C2C2E),
-    surfaceContainerHighest: c(0xFFF5F5F7, 0xFF2C2C2E),
-  );
+  final scheme = ColorScheme.fromSeed(seedColor: accent, brightness: brightness)
+      .copyWith(
+        primary: accent,
+        onPrimary: const Color(0xFFFFFFFF),
+        surface: c(0xFFFFFFFF, 0xFF000000),
+        onSurface: c(0xFF1D1D1F, 0xFFF5F5F7),
+        onSurfaceVariant: c(0xFF6E6E73, 0xFFA1A1A6),
+        outline: c(0xFF86868B, 0xFF7C7C80),
+        outlineVariant: c(0xFFD2D2D7, 0xFF38383A),
+        error: c(0xFFD70015, 0xFFFF6961),
+        surfaceContainerLowest: c(0xFFFFFFFF, 0xFF000000),
+        surfaceContainerLow: c(0xFFF5F5F7, 0xFF161617),
+        surfaceContainer: c(0xFFFFFFFF, 0xFF1C1C1E),
+        surfaceContainerHigh: c(0xFFFFFFFF, 0xFF2C2C2E),
+        surfaceContainerHighest: c(0xFFF5F5F7, 0xFF2C2C2E),
+      );
   final ds = Ds(
     canvas: c(0xFFF5F5F7, 0xFF161617),
     accentText: c(0xFF0066CC, 0xFF2997FF),
@@ -78,8 +79,9 @@ ThemeData buildTheme(Brightness brightness) {
     errorSubtle: dark ? const Color(0x29FF6961) : const Color(0x14D70015),
   );
   const minSize = Size(Ds.hitMin, Ds.hitMin);
-  final control =
-      RoundedRectangleBorder(borderRadius: BorderRadius.circular(Ds.radiusMd));
+  final control = RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(Ds.radiusMd),
+  );
 
   return ThemeData(
     colorScheme: scheme,
@@ -89,14 +91,16 @@ ThemeData buildTheme(Brightness brightness) {
     segmentedButtonTheme: SegmentedButtonThemeData(
       style: ButtonStyle(
         minimumSize: const WidgetStatePropertyAll(minSize),
-        backgroundColor: WidgetStateProperty.resolveWith((states) =>
-            states.contains(WidgetState.selected)
-                ? (dark ? const Color(0x2E2997FF) : const Color(0x1F0071E3))
-                : null),
-        foregroundColor: WidgetStateProperty.resolveWith((states) =>
-            states.contains(WidgetState.selected)
-                ? ds.accentText
-                : scheme.onSurface),
+        backgroundColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? (dark ? const Color(0x2E2997FF) : const Color(0x1F0071E3))
+              : null,
+        ),
+        foregroundColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? ds.accentText
+              : scheme.onSurface,
+        ),
       ),
     ),
     appBarTheme: AppBarTheme(
@@ -105,19 +109,81 @@ ThemeData buildTheme(Brightness brightness) {
       scrolledUnderElevation: 0,
     ),
     filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(minimumSize: minSize, shape: control)),
+      style: FilledButton.styleFrom(minimumSize: minSize, shape: control),
+    ),
     outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(minimumSize: minSize, shape: control)),
+      style: OutlinedButton.styleFrom(minimumSize: minSize, shape: control),
+    ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
-          minimumSize: minSize, shape: control, foregroundColor: ds.accentText),
+        minimumSize: minSize,
+        shape: control,
+        foregroundColor: ds.accentText,
+      ),
     ),
     inputDecorationTheme: InputDecorationTheme(
-      border:
-          OutlineInputBorder(borderRadius: BorderRadius.circular(Ds.radiusMd)),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(Ds.radiusMd),
+      ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(Ds.radiusMd),
         borderSide: BorderSide(color: scheme.outline),
+      ),
+    ),
+  );
+}
+
+/// The playground's look for A2UI screens. The basic catalog draws with
+/// material_ui, whose theme classes differ from flutter/material.dart's, so
+/// [base]'s colours, controls and type are carried over.
+mui.ThemeData buildA2uiTheme(ThemeData base) {
+  final s = base.colorScheme;
+  final text = base.textTheme;
+  final control = RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(Ds.radiusMd),
+  );
+  const minSize = Size(Ds.hitMin, Ds.hitMin);
+  final scheme =
+      mui.ColorScheme.fromSeed(
+        seedColor: s.primary,
+        brightness: s.brightness,
+      ).copyWith(
+        primary: s.primary,
+        onPrimary: s.onPrimary,
+        surface: s.surface,
+        onSurface: s.onSurface,
+        onSurfaceVariant: s.onSurfaceVariant,
+        outline: s.outline,
+        outlineVariant: s.outlineVariant,
+        error: s.error,
+      );
+  return mui.ThemeData(
+    colorScheme: scheme,
+    textTheme: mui.TextTheme(
+      headlineMedium: text.headlineMedium!.copyWith(
+        fontWeight: FontWeight.w700,
+      ),
+      headlineSmall: text.headlineSmall!.copyWith(fontWeight: FontWeight.w700),
+      bodyMedium: text.bodyLarge,
+      bodySmall: text.bodyMedium,
+    ),
+    filledButtonTheme: mui.FilledButtonThemeData(
+      style: mui.FilledButton.styleFrom(minimumSize: minSize, shape: control),
+    ),
+    textButtonTheme: mui.TextButtonThemeData(
+      style: mui.TextButton.styleFrom(
+        minimumSize: minSize,
+        shape: control,
+        foregroundColor: base.extension<Ds>()!.accentText,
+      ),
+    ),
+    inputDecorationTheme: mui.InputDecorationTheme(
+      border: mui.OutlineInputBorder(
+        borderRadius: BorderRadius.circular(Ds.radiusMd),
+      ),
+      enabledBorder: mui.OutlineInputBorder(
+        borderRadius: BorderRadius.circular(Ds.radiusMd),
+        borderSide: BorderSide(color: s.outline),
       ),
     ),
   );
@@ -127,10 +193,10 @@ ThemeData buildTheme(Brightness brightness) {
 /// web this loads JetBrains Mono; tests run on the VM and skip the download.
 TextStyle mono(BuildContext context, {Color? color}) {
   final style = Theme.of(context).textTheme.bodySmall!.copyWith(
-        fontSize: 13,
-        height: 18 / 13,
-        color: color ?? Theme.of(context).colorScheme.onSurface,
-      );
+    fontSize: 13,
+    height: 18 / 13,
+    color: color ?? Theme.of(context).colorScheme.onSurface,
+  );
   return kIsWeb
       ? GoogleFonts.jetBrainsMono(textStyle: style)
       : style.copyWith(fontFamily: 'monospace');

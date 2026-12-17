@@ -14,8 +14,10 @@ import 'views.dart';
 
 /// Edit a flow definition on one side, run it live on the other.
 class Playground extends StatefulWidget {
-  const Playground(
-      {super.key, this.debounce = const Duration(milliseconds: 400)});
+  const Playground({
+    super.key,
+    this.debounce = const Duration(milliseconds: 400),
+  });
 
   /// How long typing must pause before the definition reloads.
   final Duration debounce;
@@ -40,14 +42,17 @@ class _PlaygroundState extends State<Playground> {
       // Waits input.ms (default 800) and returns its input.
       'wait': (args) async {
         await Future<void>.delayed(
-            Duration(milliseconds: (args.input['ms'] as num?)?.toInt() ?? 800));
+          Duration(milliseconds: (args.input['ms'] as num?)?.toInt() ?? 800),
+        );
         return args.input;
       },
       // Waits, then fails with input.code.
       'fail': (args) async {
         await Future<void>.delayed(const Duration(milliseconds: 800));
         throw FlowServiceException(
-            args.input['code'] as String? ?? 'failed', 'the service failed');
+          args.input['code'] as String? ?? 'failed',
+          'the service failed',
+        );
       },
     },
     actions: {
@@ -95,7 +100,7 @@ class _PlaygroundState extends State<Playground> {
           where: _position(e),
           message: e.message,
           warning: false,
-        )
+        ),
       ]);
     }
     if (json is! JsonMap) {
@@ -105,13 +110,16 @@ class _PlaygroundState extends State<Playground> {
           where: '',
           message: 'A definition is a JSON object.',
           warning: false,
-        )
+        ),
       ]);
     }
     try {
       final definition = FlowDefinition.parse(json);
-      final engine =
-          FlowEngine(definition, registry: _registry, observer: _log);
+      final engine = FlowEngine(
+        definition,
+        registry: _registry,
+        observer: _log,
+      );
       _engine?.dispose();
       _log.clear();
       _engine = engine..start();
@@ -129,11 +137,11 @@ class _PlaygroundState extends State<Playground> {
   }
 
   static Problem _problem(FlowIssue i, bool warning) => (
-        code: i.code,
-        where: i.path.isEmpty ? '/' : i.path,
-        message: i.message,
-        warning: warning
-      );
+    code: i.code,
+    where: i.path.isEmpty ? '/' : i.path,
+    message: i.message,
+    warning: warning,
+  );
 
   String _position(FormatException e) {
     final offset = e.offset;
@@ -147,16 +155,16 @@ class _PlaygroundState extends State<Playground> {
   void _restart() => setState(_reload);
 
   void _choose(Preset preset) => setState(() {
-        _preset = preset;
-        _lastSource = preset.json; // no debounced second reload
-        _editor.text = preset.json;
-        _reload();
-      });
+    _preset = preset;
+    _lastSource = preset.json; // no debounced second reload
+    _editor.text = preset.json;
+    _reload();
+  });
 
   void _format() {
     try {
-      _editor.text =
-          const JsonEncoder.withIndent('  ').convert(jsonDecode(_editor.text));
+      _editor.text = const JsonEncoder.withIndent('  ')
+          .convert(jsonDecode(_editor.text));
     } on FormatException {
       // Nothing to format until the JSON parses; the problems panel says why.
     }
@@ -177,34 +185,42 @@ class _PlaygroundState extends State<Playground> {
     return Scaffold(
       appBar: _header(context, wide),
       body: wide
-          ? Row(children: [
-              Expanded(child: editor),
-              const VerticalDivider(width: 1),
-              SizedBox(width: 440, child: preview),
-              const VerticalDivider(width: 1),
-              SizedBox(width: 360, child: inspector),
-            ])
-          : Column(children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: Ds.s4, vertical: Ds.s2),
-                child: SegmentedButton<int>(
-                  showSelectedIcon: false,
-                  segments: const [
-                    ButtonSegment(value: 0, label: Text('Preview')),
-                    ButtonSegment(value: 1, label: Text('Editor')),
-                    ButtonSegment(value: 2, label: Text('Inspector')),
-                  ],
-                  selected: {_pane},
-                  onSelectionChanged: (s) => setState(() => _pane = s.single),
+          ? Row(
+              children: [
+                Expanded(child: editor),
+                const VerticalDivider(width: 1),
+                SizedBox(width: 440, child: preview),
+                const VerticalDivider(width: 1),
+                SizedBox(width: 360, child: inspector),
+              ],
+            )
+          : Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: Ds.s4,
+                    vertical: Ds.s2,
+                  ),
+                  child: SegmentedButton<int>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: 0, label: Text('Preview')),
+                      ButtonSegment(value: 1, label: Text('Editor')),
+                      ButtonSegment(value: 2, label: Text('Inspector')),
+                    ],
+                    selected: {_pane},
+                    onSelectionChanged: (s) => setState(() => _pane = s.single),
+                  ),
                 ),
-              ),
-              const Divider(),
-              Expanded(
-                child: IndexedStack(
-                    index: _pane, children: [preview, editor, inspector]),
-              ),
-            ]),
+                const Divider(),
+                Expanded(
+                  child: IndexedStack(
+                    index: _pane,
+                    children: [preview, editor, inspector],
+                  ),
+                ),
+              ],
+            ),
     );
   }
 
@@ -214,16 +230,23 @@ class _PlaygroundState extends State<Playground> {
     final compact = MediaQuery.sizeOf(context).width < 720;
     return AppBar(
       titleSpacing: Ds.s4,
-      title: Text.rich(TextSpan(children: [
+      title: Text.rich(
         TextSpan(
-            text: 'sdflow',
-            style: text.titleMedium!.copyWith(fontWeight: FontWeight.w700)),
-        if (!compact)
-          TextSpan(
-              text: '  playground',
-              style:
-                  text.titleMedium!.copyWith(color: scheme.onSurfaceVariant)),
-      ])),
+          children: [
+            TextSpan(
+              text: 'sdflow',
+              style: text.titleMedium!.copyWith(fontWeight: FontWeight.w700),
+            ),
+            if (!compact)
+              TextSpan(
+                text: '  playground',
+                style: text.titleMedium!.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+          ],
+        ),
+      ),
       actions: [
         DropdownButtonHideUnderline(
           child: DropdownButton<Preset>(
@@ -254,14 +277,20 @@ class _PlaygroundState extends State<Playground> {
           )
         else ...[
           TextButton(
-              onPressed: () => launchUrl(_repo), child: const Text('GitHub')),
+            onPressed: () => launchUrl(_repo),
+            child: const Text('GitHub'),
+          ),
           TextButton(
-              onPressed: () => launchUrl(_pub), child: const Text('pub.dev')),
+            onPressed: () => launchUrl(_pub),
+            child: const Text('pub.dev'),
+          ),
         ],
         const SizedBox(width: Ds.s2),
       ],
       bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1), child: Divider()),
+        preferredSize: Size.fromHeight(1),
+        child: Divider(),
+      ),
     );
   }
 }
@@ -271,8 +300,11 @@ final _pub = Uri.parse('https://pub.dev/packages/sdflow_flutter');
 
 /// The running flow in a phone-sized frame, with a status line under it.
 class _Preview extends StatelessWidget {
-  const _Preview(
-      {required this.engine, required this.log, required this.onRestart});
+  const _Preview({
+    required this.engine,
+    required this.log,
+    required this.onRestart,
+  });
 
   final FlowEngine? engine;
   final FlowLog log;
@@ -346,26 +378,30 @@ class _Preview extends StatelessWidget {
       FlowStatus.done => (Icons.check_circle, ds.success, 'Finished'),
       FlowStatus.error => (Icons.error, scheme.error, 'Stopped with an error'),
       _ when last?.kind == LogKind.ignored => (
-          Icons.info_outline,
-          ds.warning,
-          last!.text
-        ),
+        Icons.info_outline,
+        ds.warning,
+        last!.text,
+      ),
       _ => (Icons.circle_outlined, scheme.onSurfaceVariant, 'In ${s.state}'),
     };
     return Semantics(
       liveRegion: true,
-      child: Row(children: [
-        Icon(icon, size: 18, color: color),
-        const SizedBox(width: Ds.s2),
-        Expanded(
-          child: Text(text,
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: color),
+          const SizedBox(width: Ds.s2),
+          Expanded(
+            child: Text(
+              text,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodyMedium),
-        ),
-        if (s.status != FlowStatus.active)
-          TextButton(onPressed: onRestart, child: const Text('Restart')),
-      ]),
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          ),
+          if (s.status != FlowStatus.active)
+            TextButton(onPressed: onRestart, child: const Text('Restart')),
+        ],
+      ),
     );
   }
 }

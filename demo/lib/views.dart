@@ -1,7 +1,10 @@
 import 'dart:async';
 
+import 'package:a2ui_flutter/basic_catalog.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart' as mui;
+import 'package:sdflow_a2ui/sdflow_a2ui.dart';
 import 'package:sdflow_flutter/sdflow_flutter.dart';
 
 import 'theme.dart';
@@ -13,15 +16,45 @@ final demoViews = <String, FlowViewBuilder>{
   'choice': (context, step) => ChoiceView(step: step),
   'message': (context, step) => MessageView(step: step),
   'loading': (context, step) => LoadingView(step: step),
+  'a2ui': (context, step) => _Screen(
+    step: step,
+    title: null,
+    body: null,
+    children: [_A2uiContent(step: step)],
+  ),
 };
+
+final _a2ui = a2uiView(catalogs: [basicCatalog()]);
+
+/// A step drawn from `meta.a2ui` (SPEC §12). The basic catalog's widgets come
+/// from material_ui, so they get its localizations and a theme matching the
+/// playground's.
+class _A2uiContent extends StatelessWidget {
+  const _A2uiContent({required this.step});
+
+  final FlowStep step;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Localizations.override(
+      context: context,
+      delegates: const [mui.DefaultMaterialLocalizations.delegate],
+      child: mui.Theme(
+        data: buildA2uiTheme(Theme.of(context)),
+        child: mui.Material(color: scheme.surface, child: _a2ui(context, step)),
+      ),
+    );
+  }
+}
 
 /// Shown for a `meta.view` the kit does not have.
 Widget unknownView(BuildContext context, FlowStep step) => _Screen(
-      step: step,
-      title: 'No view named "${step.meta['view'] ?? ''}"',
-      body: 'Set meta.view to one of: ${demoViews.keys.join(', ')}.',
-      children: const [],
-    );
+  step: step,
+  title: 'No view named "${step.meta['view'] ?? ''}"',
+  body: 'Set meta.view to one of: ${demoViews.keys.join(', ')}.',
+  children: const [],
+);
 
 String? _text(JsonMap map, String key) =>
     map[key] is String ? map[key] as String : null;
@@ -31,13 +64,15 @@ List<JsonMap> _list(JsonMap map, String key) => map[key] is List
     : const [];
 
 /// `{label, event, data}` from meta, with defaults.
-({String label, String event, JsonMap data}) _action(JsonMap? raw,
-        {String label = 'Continue', String event = 'NEXT'}) =>
-    (
-      label: raw == null ? label : _text(raw, 'label') ?? label,
-      event: raw == null ? event : _text(raw, 'event') ?? event,
-      data: raw?['data'] is JsonMap ? raw!['data'] as JsonMap : const {},
-    );
+({String label, String event, JsonMap data}) _action(
+  JsonMap? raw, {
+  String label = 'Continue',
+  String event = 'NEXT',
+}) => (
+  label: raw == null ? label : _text(raw, 'label') ?? label,
+  event: raw == null ? event : _text(raw, 'event') ?? event,
+  data: raw?['data'] is JsonMap ? raw!['data'] as JsonMap : const {},
+);
 
 /// The shared layout: back button when the flow allows it, a title, an
 /// optional body, content, and an optional bottom action.
@@ -92,19 +127,23 @@ class _Screen extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(Ds.s6, Ds.s2, Ds.s6, Ds.s6),
         children: [
           if (_section() case final section?) ...[
-            Text(section,
-                style: text.labelLarge!.copyWith(color: scheme.primary)),
+            Text(
+              section,
+              style: text.labelLarge!.copyWith(color: scheme.primary),
+            ),
             const SizedBox(height: Ds.s1),
           ],
           if (title != null)
-            Text(title!,
-                style:
-                    text.headlineMedium!.copyWith(fontWeight: FontWeight.w700)),
+            Text(
+              title!,
+              style: text.headlineMedium!.copyWith(fontWeight: FontWeight.w700),
+            ),
           if (body != null) ...[
             const SizedBox(height: Ds.s2),
-            Text(body!,
-                style:
-                    text.bodyLarge!.copyWith(color: scheme.onSurfaceVariant)),
+            Text(
+              body!,
+              style: text.bodyLarge!.copyWith(color: scheme.onSurfaceVariant),
+            ),
           ],
           for (final timer in step.timers)
             if (_countdownLabel(timer) case final label?) ...[
@@ -170,8 +209,9 @@ class _FormViewState extends State<FormView> {
     return trimmed.isEmpty ? null : num.tryParse(trimmed) ?? text;
   }
 
-  void _submit() => widget.step.send(widget.step.form?.event ?? 'SUBMIT',
-      {for (final f in _fields) f.name: _value(f)});
+  void _submit() => widget.step.send(widget.step.form?.event ?? 'SUBMIT', {
+    for (final f in _fields) f.name: _value(f),
+  });
 
   String? _error(String field) {
     final error = widget.step.formErrors[field];
@@ -182,17 +222,20 @@ class _FormViewState extends State<FormView> {
     final error = _error(field.name);
     final text = error ?? field.description;
     if (text == null) return null;
-    return Text(text,
-        style: error == null
-            ? null
-            : TextStyle(color: Theme.of(context).colorScheme.error));
+    return Text(
+      text,
+      style: error == null
+          ? null
+          : TextStyle(color: Theme.of(context).colorScheme.error),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final meta = widget.step.meta;
-    final submit =
-        _action(meta['submit'] is JsonMap ? meta['submit'] as JsonMap : null);
+    final submit = _action(
+      meta['submit'] is JsonMap ? meta['submit'] as JsonMap : null,
+    );
     final formError = _error('');
     final last = _fields.lastOrNull;
     return _Screen(
@@ -219,7 +262,9 @@ class _FormViewState extends State<FormView> {
                     keyboardType: field.type == 'string'
                         ? TextInputType.text
                         : const TextInputType.numberWithOptions(
-                            signed: true, decimal: true),
+                            signed: true,
+                            decimal: true,
+                          ),
                     textInputAction: field == last
                         ? TextInputAction.done
                         : TextInputAction.next,
@@ -232,8 +277,10 @@ class _FormViewState extends State<FormView> {
                   ),
           ),
         if (formError != null)
-          Text(formError,
-              style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          Text(
+            formError,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
       ],
     );
   }
@@ -247,23 +294,23 @@ class ChoiceView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _Screen(
-        step: step,
-        title: _text(step.meta, 'title'),
-        body: _text(step.meta, 'body'),
-        children: [
-          for (final raw in _list(step.meta, 'options'))
-            Padding(
-              padding: const EdgeInsets.only(bottom: Ds.s3),
-              child: OutlinedButton(
-                onPressed: () {
-                  final option = _action(raw, label: '');
-                  step.send(option.event, option.data);
-                },
-                child: Text(_action(raw, label: '').label),
-              ),
-            ),
-        ],
-      );
+    step: step,
+    title: _text(step.meta, 'title'),
+    body: _text(step.meta, 'body'),
+    children: [
+      for (final raw in _list(step.meta, 'options'))
+        Padding(
+          padding: const EdgeInsets.only(bottom: Ds.s3),
+          child: OutlinedButton(
+            onPressed: () {
+              final option = _action(raw, label: '');
+              step.send(option.event, option.data);
+            },
+            child: Text(_action(raw, label: '').label),
+          ),
+        ),
+    ],
+  );
 }
 
 /// `meta`: `title`, `body`, `action: {label, event}` (no button without it).
@@ -299,19 +346,21 @@ class LoadingView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(automaticallyImplyLeading: false),
-        body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const CircularProgressIndicator.adaptive(),
-              const SizedBox(height: Ds.s4),
-              Text(_text(step.meta, 'title') ?? 'Loading',
-                  style: Theme.of(context).textTheme.bodyLarge),
-            ],
+    appBar: AppBar(automaticallyImplyLeading: false),
+    body: Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const CircularProgressIndicator.adaptive(),
+          const SizedBox(height: Ds.s4),
+          Text(
+            _text(step.meta, 'title') ?? 'Loading',
+            style: Theme.of(context).textTheme.bodyLarge,
           ),
-        ),
-      );
+        ],
+      ),
+    ),
+  );
 }
 
 /// "The code expires in 0:42", counting down to [due] (SPEC §3.12).
@@ -331,8 +380,10 @@ class _CountdownState extends State<Countdown> {
   @override
   void initState() {
     super.initState();
-    _ticker =
-        Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
+    _ticker = Timer.periodic(
+      const Duration(seconds: 1),
+      (_) => setState(() {}),
+    );
   }
 
   @override
@@ -351,17 +402,23 @@ class _CountdownState extends State<Countdown> {
     return Semantics(
       label: '${widget.label} $time',
       child: ExcludeSemantics(
-        child: Row(children: [
-          Icon(Icons.timer_outlined, size: 18, color: scheme.onSurfaceVariant),
-          const SizedBox(width: Ds.s2),
-          Expanded(
-            child: Text('${widget.label} $time',
-                style: Theme.of(context)
-                    .textTheme
-                    .bodyMedium!
-                    .copyWith(color: scheme.onSurfaceVariant)),
-          ),
-        ]),
+        child: Row(
+          children: [
+            Icon(
+              Icons.timer_outlined,
+              size: 18,
+              color: scheme.onSurfaceVariant,
+            ),
+            const SizedBox(width: Ds.s2),
+            Expanded(
+              child: Text(
+                '${widget.label} $time',
+                style: Theme.of(context).textTheme.bodyMedium!
+                    .copyWith(color: scheme.onSurfaceVariant),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

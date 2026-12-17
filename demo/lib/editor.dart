@@ -59,9 +59,13 @@ class EditorPane extends StatelessWidget {
           const Divider(),
           ConstrainedBox(
             constraints: BoxConstraints(
-                maxHeight: MediaQuery.sizeOf(context).height * 0.3),
+              maxHeight: MediaQuery.sizeOf(context).height * 0.3,
+            ),
             child: _Problems(
-                problems: problems, stateCount: stateCount, stale: stale),
+              problems: problems,
+              stateCount: stateCount,
+              stale: stale,
+            ),
           ),
         ],
       ),
@@ -70,8 +74,11 @@ class EditorPane extends StatelessWidget {
 }
 
 class _Problems extends StatelessWidget {
-  const _Problems(
-      {required this.problems, required this.stateCount, required this.stale});
+  const _Problems({
+    required this.problems,
+    required this.stateCount,
+    required this.stale,
+  });
 
   final List<Problem> problems;
   final int? stateCount;
@@ -102,11 +109,13 @@ class _Problems extends StatelessWidget {
       children: [
         Semantics(
           liveRegion: true,
-          child: Row(children: [
-            Icon(summary.$1, size: 18, color: summary.$2),
-            const SizedBox(width: Ds.s2),
-            Expanded(child: Text(summary.$3, style: text.bodyMedium)),
-          ]),
+          child: Row(
+            children: [
+              Icon(summary.$1, size: 18, color: summary.$2),
+              const SizedBox(width: Ds.s2),
+              Expanded(child: Text(summary.$3, style: text.bodyMedium)),
+            ],
+          ),
         ),
         for (final p in problems)
           Padding(
@@ -114,17 +123,23 @@ class _Problems extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(p.warning ? Icons.warning_amber : Icons.close,
-                    size: 18, color: p.warning ? ds.warning : scheme.error),
+                Icon(
+                  p.warning ? Icons.warning_amber : Icons.close,
+                  size: 18,
+                  color: p.warning ? ds.warning : scheme.error,
+                ),
                 const SizedBox(width: Ds.s2),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text('${p.code}  ${p.where}', style: mono(context)),
-                      Text(p.message,
-                          style: text.bodySmall!
-                              .copyWith(color: scheme.onSurfaceVariant)),
+                      Text(
+                        p.message,
+                        style: text.bodySmall!.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
                     ],
                   ),
                 ),

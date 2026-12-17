@@ -11,10 +11,12 @@ Future<void> _pump(WidgetTester tester, {double width = 1400}) async {
     ..physicalSize = Size(width, 1000)
     ..devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(MaterialApp(
-    theme: buildTheme(Brightness.light),
-    home: const Playground(debounce: Duration.zero),
-  ));
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: buildTheme(Brightness.light),
+      home: const Playground(debounce: Duration.zero),
+    ),
+  );
   await tester.pumpAndSettle();
 }
 
@@ -32,8 +34,11 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text(preset.name).last);
       await tester.pumpAndSettle();
-      expect(find.textContaining('Valid ·'), findsOneWidget,
-          reason: preset.name);
+      expect(
+        find.textContaining('Valid ·'),
+        findsOneWidget,
+        reason: preset.name,
+      );
     }
   });
 
@@ -55,15 +60,21 @@ void main() {
     expect(find.text("Your guardian's email"), findsOneWidget);
 
     await tester.enterText(
-        find.widgetWithText(TextField, "Guardian's email"), 'no-at-sign');
+      find.widgetWithText(TextField, "Guardian's email"),
+      'no-at-sign',
+    );
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
     expect(find.text("That doesn't look like an email"), findsOneWidget);
-    expect(find.textContaining('form in "guardian" rejected: email pattern'),
-        findsAtLeastNWidgets(1));
+    expect(
+      find.textContaining('form in "guardian" rejected: email pattern'),
+      findsAtLeastNWidgets(1),
+    );
 
     await tester.enterText(
-        find.widgetWithText(TextField, "Guardian's email"), 'a@b.co');
+      find.widgetWithText(TextField, "Guardian's email"),
+      'a@b.co',
+    );
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Finish'));
@@ -92,7 +103,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Payment · Step 1 of 1'), findsOneWidget);
     await tester.enterText(
-        find.widgetWithText(TextField, 'Card number'), '4242424242424242');
+      find.widgetWithText(TextField, 'Card number'),
+      '4242424242424242',
+    );
     await tester.tap(find.text(r'Pay $18.50'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 1100));
@@ -126,7 +139,9 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.enterText(
-        find.widgetWithText(TextField, 'Phone number'), '5550100');
+      find.widgetWithText(TextField, 'Phone number'),
+      '5550100',
+    );
     await tester.tap(find.text('Send code'));
     await tester.pump(const Duration(milliseconds: 1300));
     await tester.pumpAndSettle();
@@ -141,8 +156,37 @@ void main() {
     expect(find.text('Send code'), findsOneWidget);
   });
 
-  testWidgets('editing reports problems and keeps the last valid flow',
-      (tester) async {
+  testWidgets('the A2UI preset runs its screens from the definition', (
+    tester,
+  ) async {
+    await _pump(tester);
+    await tester.tap(find.byType(DropdownButton<Preset>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sign in with A2UI').last);
+    await tester.pumpAndSettle();
+
+    final phone = find.byWidgetPredicate(
+      (w) => w is EditableText && w.controller.text.isEmpty,
+    );
+    await tester.tap(find.text('Send code'));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter your phone number'), findsOneWidget);
+
+    await tester.enterText(phone.last, '5550100');
+    await tester.tap(find.text('Send code'));
+    await tester.pump(const Duration(milliseconds: 1300));
+    await tester.pumpAndSettle();
+    expect(find.text("Sent to 5550100. It's 123456."), findsOneWidget);
+
+    await tester.enterText(phone.last, '123456');
+    await tester.tap(find.text('Verify'));
+    await tester.pumpAndSettle();
+    expect(find.text('Signed in'), findsOneWidget);
+  });
+
+  testWidgets('editing reports problems and keeps the last valid flow', (
+    tester,
+  ) async {
     await _pump(tester);
 
     await _edit(tester, '{"sdflow": 1,');
@@ -150,21 +194,28 @@ void main() {
     expect(find.text('How old are you?'), findsOneWidget);
 
     await _edit(
-        tester,
-        presets.first.json
-            .replaceFirst('"target": "guardian"', '"target": "nowhere"'));
+      tester,
+      presets.first.json.replaceFirst(
+        '"target": "guardian"',
+        '"target": "nowhere"',
+      ),
+    );
     expect(find.textContaining('unknown_target'), findsOneWidget);
     expect(find.textContaining('runs the last valid version'), findsOneWidget);
 
     await _edit(
-        tester,
-        presets.first.json
-            .replaceFirst('"title": "How old are you?"', '"title": "Age?"'));
+      tester,
+      presets.first.json.replaceFirst(
+        '"title": "How old are you?"',
+        '"title": "Age?"',
+      ),
+    );
     expect(find.text('Age?'), findsOneWidget);
   });
 
-  testWidgets('a narrow window opens on the preview and switches with tabs',
-      (tester) async {
+  testWidgets('a narrow window opens on the preview and switches with tabs', (
+    tester,
+  ) async {
     await _pump(tester, width: 600);
     expect(find.byType(SegmentedButton<int>), findsOneWidget);
     expect(find.text('How old are you?'), findsOneWidget);
