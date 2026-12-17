@@ -127,8 +127,10 @@ const _signIn = r'''{
         "view": "form",
         "title": "Enter the code",
         "body": "It's 123456. Three wrong codes lock sign-in.",
-        "submit": { "label": "Verify" }
+        "submit": { "label": "Verify" },
+        "countdown": { "60000": "The code expires in" }
       },
+      "after": { "60000": "expired" },
       "form": {
         "fields": {
           "code": {
@@ -148,6 +150,16 @@ const _signIn = r'''{
           { "actions": [{ "type": "increment", "params": { "path": "/attempts" } }] }
         ]
       }
+    },
+    "expired": {
+      "meta": {
+        "view": "message",
+        "title": "The code expired",
+        "body": "A delayed transition moved the flow here after 60 seconds.",
+        "back": false,
+        "action": { "label": "Start again", "event": "RESTART" }
+      },
+      "on": { "RESTART": "phone" }
     },
     "locked": {
       "type": "final",

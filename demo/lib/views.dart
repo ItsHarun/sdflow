@@ -1,3 +1,5 @@
+import 'dart:async';
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:sdflow_flutter/sdflow_flutter.dart';
@@ -53,6 +55,13 @@ class _Screen extends StatelessWidget {
   final List<Widget> children;
   final Widget? bottom;
 
+  /// The label for [timer] from its state's `meta.countdown` (delay →
+  /// label), or null to show no countdown.
+  String? _countdownLabel(FlowTimer timer) {
+    final labels = step.engine.definition.metaOf(timer.state)['countdown'];
+    return labels is JsonMap ? _text(labels, '${timer.delay}') : null;
+  }
+
   /// "Delivery · Step 2 of 3" when the step is inside a section (SPEC §3.11):
   /// the section's `meta.title`, and the position among its children that
   /// have a view and are recorded for BACK.
@@ -97,6 +106,11 @@ class _Screen extends StatelessWidget {
                 style:
                     text.bodyLarge!.copyWith(color: scheme.onSurfaceVariant)),
           ],
+          for (final timer in step.timers)
+            if (_countdownLabel(timer) case final label?) ...[
+              const SizedBox(height: Ds.s2),
+              Countdown(label: label, due: timer.due),
+            ],
           const SizedBox(height: Ds.s6),
           ...children,
         ],
@@ -298,4 +312,57 @@ class LoadingView extends StatelessWidget {
           ),
         ),
       );
+}
+
+/// "The code expires in 0:42", counting down to [due] (SPEC §3.12).
+class Countdown extends StatefulWidget {
+  const Countdown({super.key, required this.label, required this.due});
+
+  final String label;
+  final DateTime due;
+
+  @override
+  State<Countdown> createState() => _CountdownState();
+}
+
+class _CountdownState extends State<Countdown> {
+  late final Timer _ticker;
+
+  @override
+  void initState() {
+    super.initState();
+    _ticker =
+        Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _ticker.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final left = widget.due.difference(DateTime.now().toUtc());
+    final seconds = left.isNegative ? 0 : (left.inMilliseconds / 1000).ceil();
+    final time =
+        '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      label: '${widget.label} $time',
+      child: ExcludeSemantics(
+        child: Row(children: [
+          Icon(Icons.timer_outlined, size: 18, color: scheme.onSurfaceVariant),
+          const SizedBox(width: Ds.s2),
+          Expanded(
+            child: Text('${widget.label} $time',
+                style: Theme.of(context)
+                    .textTheme
+                    .bodyMedium!
+                    .copyWith(color: scheme.onSurfaceVariant)),
+          ),
+        ]),
+      ),
+    );
+  }
 }

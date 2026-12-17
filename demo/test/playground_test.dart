@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sdflow_demo/playground.dart';
 import 'package:sdflow_demo/presets.dart';
 import 'package:sdflow_demo/theme.dart';
+import 'package:sdflow_demo/views.dart';
 
 Future<void> _pump(WidgetTester tester, {double width = 1400}) async {
   tester.view
@@ -115,6 +116,29 @@ void main() {
     await tester.tap(find.text('Cancel the order'));
     await tester.pumpAndSettle();
     expect(find.text('Order cancelled'), findsOneWidget);
+  });
+
+  testWidgets('the sign-in code expires after its delay', (tester) async {
+    await _pump(tester);
+    await tester.tap(find.byType(DropdownButton<Preset>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sign in with a code').last);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+        find.widgetWithText(TextField, 'Phone number'), '5550100');
+    await tester.tap(find.text('Send code'));
+    await tester.pump(const Duration(milliseconds: 1300));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter the code'), findsOneWidget);
+    expect(find.byType(Countdown), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 60));
+    await tester.pumpAndSettle();
+    expect(find.text('The code expired'), findsOneWidget);
+    await tester.tap(find.text('Start again'));
+    await tester.pumpAndSettle();
+    expect(find.text('Send code'), findsOneWidget);
   });
 
   testWidgets('editing reports problems and keeps the last valid flow',
