@@ -22,6 +22,7 @@ action or service does.
 |---|---|---|
 | [`sdflow`](packages/sdflow) | The engine. Pure Dart, no runtime dependencies. | Flutter, server, CLI, web (JS and Wasm) |
 | [`sdflow_flutter`](packages/sdflow_flutter) | Renders a running flow as a page stack, with swipe and system back kept in sync. | Android, iOS, web, macOS, Windows, Linux |
+| [`sdflow_a2ui`](packages/sdflow_a2ui) | Draws steps from [A2UI](https://a2ui.org) JSON inside the flow, so the server also controls each screen. | Same as [`a2ui_flutter`](https://pub.dev/packages/a2ui_flutter) |
 
 ## A flow in 30 seconds
 
@@ -89,6 +90,8 @@ navigation after payment, all from the server.
   swapped without rewiring the rest of the flow.
 - **Time in the flow.** Codes that expire, cooldowns and timeouts are part of the
   definition (`after`), and their deadlines survive an app restart.
+- **Screens in the flow, too.** With `sdflow_a2ui`, a step's screen can be A2UI JSON in
+  the definition; its buttons send flow events and it can show the flow's errors.
 - **Real back navigation.** History, steps excluded from history (`meta.history: false`)
   and steps that lock back (`meta.back: false`) behave the same for the iOS swipe, the
   AppBar button and Android system back.
@@ -103,7 +106,8 @@ navigation after payment, all from the server.
 ## Compatibility
 
 Dart 3.6+ and Flutter 3.27+. CI runs on Flutter 3.27, the current stable and beta
-channels; releases are also checked on 3.32, 3.35, 3.47 and 3.50.
+channels; releases are also checked on 3.32, 3.35, 3.47 and 3.50. `sdflow_a2ui` needs
+Flutter 3.47+, as `a2ui_flutter` does, and is tested on stable.
 
 ## Roadmap
 
@@ -114,7 +118,8 @@ channels; releases are also checked on 3.32, 3.35, 3.47 and 3.50.
 | 0.3 ✅ | Forms and field validation |
 | 0.4 ✅ | Nested states |
 | 0.5 ✅ | Delayed transitions |
-| 0.6 | Adapters for Stac and genui/A2UI |
+| 0.6 ✅ | A2UI screens (`sdflow_a2ui`) |
+| Later | Stac adapter, once Stac 2.0 is stable |
 | 0.7 | CLI: `validate`, `simulate`, graph export |
 
 ## Contributing

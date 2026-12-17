@@ -1,7 +1,7 @@
 # sdflow — Core Specification
 
 > `sdflow` = "server-driven flow".
-> Status: **v0.5** (delayed transitions, §3.12; nested states, §3.11; forms, §3.10; guard expressions, §3.9) · Packages: `sdflow` (pure Dart, zero dependencies) and `sdflow_flutter` (§11) · Dart SDK `^3.6.0`
+> Status: **v0.6** (A2UI screens, §12; delayed transitions, §3.12; nested states, §3.11; forms, §3.10; guard expressions, §3.9) · Packages: `sdflow` (pure Dart, zero dependencies), `sdflow_flutter` (§11) and `sdflow_a2ui` (§12) · Dart SDK `^3.6.0` (`sdflow_a2ui`: 3.13)
 
 ---
 
@@ -37,7 +37,8 @@ v0.1 is the **pure-Dart engine only**: no Flutter, no rendering. It must be usab
 | Parallel states | Not scheduled |
 | Delayed transitions (`after`) | ✅ 0.5 (§3.12) |
 | History pseudo-states | Later |
-| Renderer adapters (Stac, genui/A2UI) | 0.6 |
+| A2UI screens (`sdflow_a2ui`) | ✅ 0.6 (§12) |
+| Stac adapter | After Stac 2.0 is stable |
 | CLI (`validate`, `simulate`, graph export) | 0.7 |
 
 ---
@@ -729,7 +730,8 @@ sdflow/                       (repo root, pub workspace)
 │  ├─ test/                   (unit tests + conformance runner)
 │  └─ example/main.dart       (signup flow from §3.1, console)
 ├─ packages/sdflow_flutter/   (Flutter binding, §11; depends on flutter/widgets.dart only)
-└─ demo/                     (web playground, not published; deployed to GitHub Pages)
+├─ packages/sdflow_a2ui/      (A2UI screens, §12; outside the workspace: Flutter ≥ 3.47)
+└─ demo/                     (web playground, not published, outside the workspace; GitHub Pages)
 ```
 
 Runtime dependencies of `sdflow`: **none**. Dev: `test`, `lints`.
@@ -750,6 +752,7 @@ Runtime dependencies of `sdflow`: **none**. Dev: `test`, `lints`.
 - [x] Forms (§3.10): every field and rule error code and every form load code covered by a fixture or unit test (0.3)
 - [x] Nested states (§3.11): every rule in §5.2–§5.6 that changed and every new load code covered by a fixture or unit test (0.4)
 - [x] Delayed transitions (§3.12): every rule in §5.8 and every new load code covered by a fixture or unit test (0.5)
+- [x] A2UI screens (§12): every rule covered by a widget test against the basic catalog; the example runs end to end (0.6)
 
 ---
 
@@ -767,6 +770,7 @@ Runtime dependencies of `sdflow`: **none**. Dev: `test`, `lints`.
 | D8 | Forms | A `form` state key with a JSON Schema-style field subset, checked by the engine (§3.10), shipped in 0.3. See [RFC 0002](docs/rfcs/0002-forms.md) |
 | D9 | Nested states | Compound states with globally unique keys, bubbling events and `onDone` (§3.11), shipped in 0.4; parallel states not scheduled. See [RFC 0003](docs/rfcs/0003-nested-states.md) |
 | D10 | Delayed transitions | `after` with literal millisecond delays; snapshots keep due times so deadlines survive a restart (§3.12), shipped in 0.5. See [RFC 0004](docs/rfcs/0004-delayed-transitions.md) |
+| D11 | A2UI screens | A step's screen can be A2UI 1.0 JSON in `meta.a2ui`; actions become events, the flow's state is in the screen's data model under `/sdflow` (§12), shipped in 0.6. Stac waits for Stac 2.0. See [RFC 0005](docs/rfcs/0005-a2ui-adapter.md) |
 
 ---
 
@@ -837,3 +841,74 @@ Core addition: `FlowDefinition.metaOf(String state)` returns a state's `meta`.
    differ from the deprecated `flutter/material.dart` ones, so a hard-coded page type would
    ignore the app's theme. The app passes its page type through `pageBuilder`; the default
    is a plain slide page with no back swipe.
+
+---
+
+## 12. A2UI screens — `sdflow_a2ui`
+
+A step's screen can be [A2UI](https://a2ui.org) 1.0 JSON inside the definition, so one
+document holds the flow and its screens. This section is the contract; `sdflow_a2ui` is
+the Flutter implementation, and a renderer on another platform can implement the same.
+See [RFC 0005](docs/rfcs/0005-a2ui-adapter.md) for the reasoning.
+
+### 12.1 Definition
+
+A state with `meta.view: "a2ui"` is drawn from `meta.a2ui`, an object with the content
+fields of an A2UI 1.0 `createSurface` message:
+
+| Key | Type | Meaning |
+|---|---|---|
+| `components` | array, required | A2UI components, one with `id: "root"` |
+| `dataModel` | object | The screen's initial data model. Default `{}` |
+| `catalogId` | string | The catalog the components come from. Default: the renderer's first catalog |
+
+The renderer supplies the surface id (the state key). The engine does not read `meta.a2ui`
+(§3.3: `meta` belongs to renderers), so it is checked when the screen is drawn: a screen
+the renderer can't create shows an error naming the state, like an unregistered view.
+Component ids follow A2UI's rules (UAX #31 identifiers: `send_label`, not `send-label`).
+
+### 12.2 Actions are events
+
+When a component fires an event action, its `name` becomes the event type and its resolved
+`context` becomes `event.data`. A2UI resolves `@path` bindings in `context` first, so an
+input bound to `/form/phone` arrives as its value:
+
+```json
+{ "id": "send", "component": "Button", "child": "send_label",
+  "action": { "event": { "name": "SUBMIT", "context": { "phone": { "@path": "/form/phone" } } } } }
+```
+
+- `BACK` is the reserved event (§5.6), so an action named `BACK` goes back.
+- A form (§3.10) checks `event.data` as usual; an unhandled event reaches `onUnhandled`.
+- Actions from a screen whose state is not current are ignored.
+
+### 12.3 The flow's state in the data model
+
+While its state is current, the renderer keeps `/sdflow` in the screen's data model up to date:
+
+| Path | Value |
+|---|---|
+| `/sdflow/state` | `snapshot.state` |
+| `/sdflow/context` | `snapshot.context` |
+| `/sdflow/errors/<field>` | `{code, message?}` for each entry of `snapshot.formErrors` |
+| `/sdflow/canGoBack` | `canGoBack` |
+
+Components bind to these to show the flow's state, e.g. a `Text` bound to
+`/sdflow/errors/phone/message`. The rest of the data model belongs to the screen; a value a
+component writes into `/sdflow` is replaced on the next update.
+
+### 12.4 Lifetime
+
+Each step's screen is one A2UI surface, created when its page is built and deleted when its
+page leaves the stack. Pages under the top stay alive, so BACK shows what the user typed. A
+state entered again after its page left the stack starts from `meta.a2ui.dataModel`.
+
+### 12.5 Flutter
+
+```dart
+FlowNavigator(engine: engine, views: {'a2ui': a2uiView(catalogs: [basicCatalog()])});
+```
+
+Catalog widgets bring their own requirements: the basic catalog's come from `material_ui`,
+so they need its `Material` (a `Scaffold`, through `pageBuilder`) and, in an app built on
+`flutter/material.dart`, its `MaterialLocalizations` too.
