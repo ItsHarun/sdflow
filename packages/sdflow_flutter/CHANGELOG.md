@@ -1,3 +1,9 @@
+## 0.4.0
+
+- Requires `sdflow` 0.4.0, so flows can use nested states. Pages stay one per step
+  (leaf state). `FlowStep.path` lists the sections a step is in, outermost first, so a
+  view can draw a stepper or section title from a section's `meta`.
+
 ## 0.3.0
 
 - Requires `sdflow` 0.3.0. `FlowStep` gains `form`, `initialValues` (prefill from

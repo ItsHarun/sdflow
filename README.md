@@ -84,7 +84,10 @@ navigation after payment, all from the server.
 - **Forms the server controls.** A step's fields, their rules and the error messages
   live in the definition. The engine checks a submit before the flow moves on and saves
   valid values into context, so a step reached again through back is prefilled.
-- **Real back navigation.** History, steps excluded from history (`meta.history: false`)
+- **Sections.** Group steps into nested states. A section declares shared transitions
+  such as cancel once, and says where the flow goes when it finishes, so sections can be
+  swapped without rewiring the rest of the flow.
+- **Real back navigation. History, steps excluded from history (`meta.history: false`)
   and steps that lock back (`meta.back: false`) behave the same for the iOS swipe, the
   AppBar button and Android system back.
 - **Deterministic and resumable.** One event at a time, run to completion. Snapshots
@@ -107,7 +110,7 @@ channels; releases are also checked on 3.32, 3.35, 3.47 and 3.50.
 | 0.1 ✅ | Engine, conformance suite, Flutter binding |
 | 0.2 ✅ | Inline guard expressions (strict JSONLogic subset), JSON Schema |
 | 0.3 ✅ | Forms and field validation |
-| 0.4 | Nested states |
+| 0.4 ✅ | Nested states |
 | 0.5 | Delayed transitions; adapters for Stac and genui/A2UI |
 | 0.6 | CLI: `validate`, `simulate`, graph export |
 
