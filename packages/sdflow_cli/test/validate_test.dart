@@ -124,6 +124,55 @@ void main() {
     expect(validateFlow(_flow, app: app), isEmpty);
   });
 
+  test('stores are checked against the manifest\'s stores map', () {
+    final JsonMap shop = {
+      'sdflow': 1,
+      'id': 'shop',
+      'version': '1',
+      'initial': 'menu',
+      'states': {
+        'menu': {
+          'entry': [
+            {
+              'type': 'assign',
+              'params': {'store': 'session', 'path': '/seen', 'value': true},
+            },
+          ],
+          'on': {
+            'NEXT': {
+              'target': 'done',
+              'guard': {
+                '==': [
+                  {'var': 'store.cart.count'},
+                  0,
+                ],
+              },
+            },
+          },
+        },
+        'done': {'type': 'final'},
+      },
+    };
+    expect(
+        _codes(validateFlow(shop,
+            app: AppManifest.fromJson({
+              'stores': {'session': 'read'},
+            }))),
+        unorderedEquals([
+          'error unknown_store /states/menu/on/NEXT/guard/==/0/var',
+          'error read_only_store /states/menu/entry/0/params/store',
+        ]));
+    expect(
+        validateFlow(shop,
+            app: AppManifest.fromJson({
+              'stores': {'session': 'write', 'cart': 'read'},
+            })),
+        isEmpty);
+    // A manifest without "stores" doesn't check them.
+    expect(validateFlow(shop, app: AppManifest.fromJson(<String, Object?>{})),
+        isEmpty);
+  });
+
   test('something that is not a flow object is an error', () {
     expect(
         _codes(validateFlow(['not', 'a', 'flow'])), ['error not_an_object ']);
@@ -134,6 +183,13 @@ void main() {
       ('not an object', <Object?>[]),
       ('unknown key', {'service': <String>[]}),
       ('not a list', {'guards': 'isNew'}),
+      (
+        'stores not read or write',
+        {
+          'stores': {'cart': 'rw'}
+        }
+      ),
+      ('stores not a map', {'stores': <String>[]}),
       (
         'not names',
         {

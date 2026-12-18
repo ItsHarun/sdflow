@@ -167,6 +167,26 @@ void main() {
         'step 0: "advance" must be milliseconds'
       ),
       (
+        'bad stores',
+        {
+          'stores': {
+            'cart': {'items': <Object?>[]}
+          }
+        },
+        '"stores.cart" must be {value: {...}, writable?: bool}'
+      ),
+      (
+        'setStore on a store the scenario lacks',
+        {
+          'steps': [
+            {
+              'setStore': {'cart': <String, Object?>{}}
+            }
+          ]
+        },
+        'step 0: "setStore" must map known stores to objects'
+      ),
+      (
         'bad stubs',
         {
           'registry': {
@@ -178,6 +198,73 @@ void main() {
     ]) {
       test(name, () => expect(_run(scenario).failures, contains(message)));
     }
+  });
+
+  test('stores: setStore shows in the trace and expect.stores checks', () {
+    final result = _run({
+      'definition': {
+        'sdflow': 1,
+        'id': 'shop',
+        'version': '1',
+        'initial': 'basket',
+        'states': {
+          'basket': {
+            'always': {
+              'target': 'menu',
+              'guard': {
+                '==': [
+                  {'var': 'store.cart.items.0'},
+                  null,
+                ],
+              },
+            },
+            'on': {
+              'ADD': {
+                'actions': {
+                  'type': 'assign',
+                  'params': {
+                    'store': 'cart',
+                    'path': '/items',
+                    'value': ['tea'],
+                  },
+                },
+              },
+            },
+          },
+          'menu': {'type': 'final'},
+        },
+      },
+      'stores': {
+        'cart': {
+          'value': {
+            'items': ['cake'],
+          },
+        },
+        'session': {
+          'value': {'tier': 'gold'},
+          'writable': false,
+        },
+      },
+      'steps': [
+        {
+          'send': {'type': 'ADD'},
+          'expect': {
+            'stores': {
+              'cart': {
+                'items': ['tea'],
+              },
+            },
+          },
+        },
+        {
+          'setStore': {'cart': <String, Object?>{}},
+          'expect': {'state': 'menu'},
+        },
+      ],
+    });
+    expect(result.failures, isEmpty);
+    expect(result.trace.last, startsWith('setStore cart'));
+    expect(result.trace.last, contains('→ menu'));
   });
 
   test('an invalid flow fails with its issues', () {

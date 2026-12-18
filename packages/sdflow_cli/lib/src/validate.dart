@@ -4,14 +4,15 @@ import 'flow_json.dart';
 
 /// What one app version provides (SPEC §13.2). A null list is not checked.
 final class AppManifest {
-  AppManifest._(this.guards, this.actions, this.services, this.views);
+  AppManifest._(
+      this.guards, this.actions, this.services, this.views, this.stores);
 
   /// Reads a manifest. Throws [FormatException] if it is not one.
   factory AppManifest.fromJson(Object? json) {
     if (json is! JsonMap) {
       throw const FormatException('an app manifest must be a JSON object');
     }
-    const keys = {'guards', 'actions', 'services', 'views'};
+    const keys = {'guards', 'actions', 'services', 'views', 'stores'};
     for (final key in json.keys) {
       if (!keys.contains(key)) {
         throw FormatException('unknown key "$key" in the app manifest; '
@@ -25,8 +26,15 @@ final class AppManifest {
           _ => throw FormatException(
               '"$key" in the app manifest must be a list of names'),
         };
-    return AppManifest._(
-        names('guards'), names('actions'), names('services'), names('views'));
+    final stores = switch (json['stores']) {
+      null => null,
+      final JsonMap m when m.values.every((v) => v == 'read' || v == 'write') =>
+        {for (final e in m.entries) e.key: e.value == 'write'},
+      _ => throw const FormatException(
+          '"stores" in the app manifest must map names to "read" or "write"'),
+    };
+    return AppManifest._(names('guards'), names('actions'), names('services'),
+        names('views'), stores);
   }
 
   /// Registered guard names.
@@ -40,6 +48,9 @@ final class AppManifest {
 
   /// View names the app can draw (`meta.view`).
   final Set<String>? views;
+
+  /// The app's stores (SPEC §5.9): name to whether flows may write it.
+  final Map<String, bool>? stores;
 }
 
 /// One finding about a flow file.
@@ -125,6 +136,12 @@ List<Problem> validateFlow(Object? json,
     FlowEngine(definition,
         flows: standIns.values,
         registry: FlowRegistry(
+          stores: {
+            for (final MapEntry(:key, :value)
+                in (app.stores ?? {for (final n in definition.stores) n: true})
+                    .entries)
+              key: FlowStore(const {}, writable: value),
+          },
           guards: {for (final n in app.guards ?? used.guards) n: (_) => true},
           actions: {
             for (final n in app.actions ?? used.actions)

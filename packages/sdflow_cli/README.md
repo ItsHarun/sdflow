@@ -44,8 +44,8 @@ $ sdflow simulate scenarios
 $ sdflow graph flows/sign_in.json > sign_in.mmd
 ```
 
-- **App manifest** (`--app`): `{"guards": [...], "actions": [...], "services": [...], "views": [...]}`.
-  Every key is optional. An app writes its own from its registry in a test; see the
+- **App manifest** (`--app`): `{"guards": [...], "actions": [...], "services": [...], "views": [...],
+  "stores": {"cart": "write", "session": "read"}}`. Every key is optional. An app writes its own from its registry in a test; see the
   [example](https://github.com/ItsHarun/sdflow/tree/main/packages/sdflow_cli/example).
 - **Scenarios** use the
   [conformance fixture format](https://github.com/ItsHarun/sdflow/blob/main/conformance/README.md),

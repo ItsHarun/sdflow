@@ -32,10 +32,10 @@ final class ScenarioResult {
 }
 
 const _scenarioKeys = {
-  'name', 'spec', 'definition', 'flows', 'registry', 'start', 'steps', //
-  'expectIssues',
+  'name', 'spec', 'definition', 'flows', 'stores', 'registry', 'start', //
+  'steps', 'expectIssues',
 };
-const _stepKeys = {'send', 'back', 'advance', 'expect'};
+const _stepKeys = {'send', 'back', 'advance', 'setStore', 'expect'};
 
 /// Runs [scenario] (SPEC §7 and §13.3) against [definition] and the
 /// subflows in [flows]: the scenario's `definition` and `flows` with file
@@ -54,9 +54,10 @@ ScenarioResult runScenario(JsonMap scenario, Object? definition,
         '"flows" must be a list of flow definitions');
     final flowsJson = (rawFlows as List).cast<JsonMap>();
     final recorder = _Recorder();
+    final stores = _stores(scenario['stores'], [json, ...flowsJson]);
     FlowRegistry registry() => switch (scenario['registry']) {
-          null => recorder.permissive([json, ...flowsJson]),
-          final JsonMap stubs => recorder.fromStubs(stubs),
+          null => recorder.permissive([json, ...flowsJson], stores),
+          final JsonMap stubs => recorder.fromStubs(stubs, stores),
           _ => throw const _Malformed('"registry" must be an object'),
         };
     FlowDefinition parse(JsonMap flow, String what) {
@@ -83,8 +84,8 @@ ScenarioResult runScenario(JsonMap scenario, Object? definition,
       final subflows = [
         for (final f in flowsJson) parse(f, 'subflow "${f['id']}"'),
       ];
-      FakeAsync().run((clock) => _runSteps(
-          result, scenario, parsed, subflows, registry(), recorder, clock));
+      FakeAsync().run((clock) => _runSteps(result, scenario, parsed, subflows,
+          registry(), stores, recorder, clock));
     }
   } on _Malformed catch (e) {
     result.failures.add(e.message);
@@ -115,12 +116,52 @@ void _expectIssues(
   }
 }
 
+/// The scenario's `stores` ({value, writable?} by name); without them,
+/// every store the flows name, writable and empty (conformance/README.md).
+Map<String, FlowStore> _stores(Object? given, List<JsonMap> flows) {
+  if (given == null) {
+    return {
+      for (final json in flows)
+        for (final name in _storesOf(json)) name: FlowStore(const {}),
+    };
+  }
+  _require(given is JsonMap, '"stores" must be an object');
+  return {
+    for (final MapEntry(:key, :value) in (given as JsonMap).entries)
+      key: switch (value) {
+        {'value': final JsonMap v}
+            when value.keys.every(const {'value', 'writable'}.contains) &&
+                (value['writable'] ?? true) is bool =>
+          _storeOf(key, v, writable: value['writable'] as bool? ?? true),
+        _ => throw _Malformed(
+            '"stores.$key" must be {value: {...}, writable?: bool}'),
+      },
+  };
+}
+
+FlowStore _storeOf(String name, JsonMap value, {required bool writable}) {
+  try {
+    return FlowStore(value, writable: writable);
+  } on ArgumentError {
+    throw _Malformed('"stores.$name" must hold JSON');
+  }
+}
+
+Set<String> _storesOf(JsonMap json) {
+  try {
+    return FlowDefinition.parse(json).stores;
+  } on FlowDefinitionException {
+    return const {};
+  }
+}
+
 void _runSteps(
     ScenarioResult result,
     JsonMap scenario,
     FlowDefinition parsed,
     List<FlowDefinition> flows,
     FlowRegistry registry,
+    Map<String, FlowStore> stores,
     _Recorder recorder,
     FakeAsync clock) {
   final trace = _Trace();
@@ -196,12 +237,28 @@ void _runSteps(
       label.add('advance ${formatDelay(ms as int)}');
       clock.elapse(Duration(milliseconds: ms));
     }
+    if (step['setStore'] case final Object values) {
+      _require(
+          values is JsonMap &&
+              values.entries.every(
+                  (e) => stores.containsKey(e.key) && e.value is JsonMap),
+          'step $i: "setStore" must map known stores to objects');
+      for (final e in (values as JsonMap).entries) {
+        label.add('setStore ${e.key}');
+        try {
+          stores[e.key]!.set(e.value! as JsonMap);
+        } on ArgumentError {
+          throw _Malformed('step $i: "setStore.${e.key}" must hold JSON');
+        }
+      }
+      clock.flushMicrotasks();
+    }
     final what = label.isEmpty ? 'check' : label.join(' + ');
     record(what);
     final expected = step['expect'] ?? const <String, Object?>{};
     _require(expected is JsonMap, 'step $i: "expect" must be an object');
     _check(result, 'step $i', what, '', expected as JsonMap, engine.snapshot,
-        (key) => _actual(key, engine, recorder));
+        (key) => _actual(key, engine, recorder, stores));
     recorder.clear();
   }
 }
@@ -236,7 +293,12 @@ void _check(ScenarioResult result, String step, String label, String prefix,
       }
       continue;
     }
-    final value = actual(e.key);
+    var value = actual(e.key);
+    // `stores` checks the stores it names, not every store the app has.
+    if ((value, e.value) case (final JsonMap all, final JsonMap want)
+        when e.key == 'stores') {
+      value = {for (final name in want.keys) name: all[name]};
+    }
     if (value == _unknown) {
       result.failures.add('$step: unknown expect key "$prefix${e.key}"');
     } else if (!_jsonEquals(value, e.value)) {
@@ -247,8 +309,12 @@ void _check(ScenarioResult result, String step, String label, String prefix,
 
 /// Keys that describe a snapshot rather than the engine, so `child` may use
 /// them.
-bool _isSnapshotKey(String key) =>
-    !const {'canGoBack', 'actionsCalled', 'servicesCalled'}.contains(key);
+bool _isSnapshotKey(String key) => !const {
+      'canGoBack',
+      'actionsCalled',
+      'servicesCalled',
+      'stores',
+    }.contains(key);
 
 /// Where the user is: the root's state, or the deepest subflow's.
 String _where(FlowSnapshot snapshot) {
@@ -264,11 +330,13 @@ String _where(FlowSnapshot snapshot) {
 const _unknown = Object();
 
 /// The value an `expect` key checks (conformance/README.md).
-Object? _actual(String key, FlowEngine engine, _Recorder recorder) =>
+Object? _actual(String key, FlowEngine engine, _Recorder recorder,
+        Map<String, FlowStore> stores) =>
     switch (key) {
       'canGoBack' => engine.canGoBack,
       'actionsCalled' => recorder.actions,
       'servicesCalled' => recorder.services,
+      'stores' => {for (final e in stores.entries) e.key: e.value.value},
       _ => _snapshotValue(key, engine.snapshot),
     };
 
@@ -368,7 +436,7 @@ final class _Recorder {
     services.clear();
   }
 
-  FlowRegistry fromStubs(JsonMap stubs) {
+  FlowRegistry fromStubs(JsonMap stubs, Map<String, FlowStore> stores) {
     final guards = stubs['guards'] ?? const <String, Object?>{};
     final actionNames = stubs['actions'] ?? const <Object?>[];
     final serviceStubs = stubs['services'] ?? const <String, Object?>{};
@@ -382,6 +450,7 @@ final class _Recorder {
             serviceStubs.values.every((v) => v is JsonMap),
         '"registry.services" must map names to {resolve} or {reject}');
     return FlowRegistry(
+      stores: stores,
       guards: {
         for (final e in (guards as JsonMap).entries)
           e.key: (_) => e.value! as bool,
@@ -398,7 +467,8 @@ final class _Recorder {
 
   /// Registers every name [definitions] reference: guards pass, services
   /// resolve null.
-  FlowRegistry permissive(List<JsonMap> definitions) {
+  FlowRegistry permissive(
+      List<JsonMap> definitions, Map<String, FlowStore> stores) {
     final guards = <String>{}, actions = <String>{}, services = <String>{};
     for (final d in definitions) {
       final names = referencedNames(d);
@@ -407,6 +477,7 @@ final class _Recorder {
       services.addAll(names.services);
     }
     return FlowRegistry(
+      stores: stores,
       guards: {for (final n in guards) n: (_) => true},
       actions: {for (final n in actions) n: _action(n)},
       services: {for (final n in services) n: _service(n, const {})},
