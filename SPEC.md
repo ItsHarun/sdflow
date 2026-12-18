@@ -1,7 +1,7 @@
 # sdflow — Core Specification
 
 > `sdflow` = "server-driven flow".
-> Status: **v0.6** (A2UI screens, §12; delayed transitions, §3.12; nested states, §3.11; forms, §3.10; guard expressions, §3.9) · Packages: `sdflow` (pure Dart, zero dependencies), `sdflow_flutter` (§11) and `sdflow_a2ui` (§12) · Dart SDK `^3.6.0` (`sdflow_a2ui`: 3.13)
+> Status: **v0.7** (command line, §13; A2UI screens, §12; delayed transitions, §3.12; nested states, §3.11; forms, §3.10; guard expressions, §3.9) · Packages: `sdflow` (pure Dart, zero dependencies), `sdflow_flutter` (§11), `sdflow_a2ui` (§12) and `sdflow_cli` (§13) · Dart SDK `^3.6.0` (`sdflow_a2ui`: 3.13)
 
 ---
 
@@ -39,7 +39,7 @@ v0.1 is the **pure-Dart engine only**: no Flutter, no rendering. It must be usab
 | History pseudo-states | Later |
 | A2UI screens (`sdflow_a2ui`) | ✅ 0.6 (§12) |
 | Stac adapter | After Stac 2.0 is stable |
-| CLI (`validate`, `simulate`, graph export) | 0.7 |
+| CLI (`validate`, `simulate`, graph export) | ✅ 0.7 (§13) |
 
 ---
 
@@ -730,6 +730,7 @@ sdflow/                       (repo root, pub workspace)
 │  ├─ test/                   (unit tests + conformance runner)
 │  └─ example/main.dart       (signup flow from §3.1, console)
 ├─ packages/sdflow_flutter/   (Flutter binding, §11; depends on flutter/widgets.dart only)
+├─ packages/sdflow_cli/       (the `sdflow` command, §13)
 ├─ packages/sdflow_a2ui/      (A2UI screens, §12; outside the workspace: Flutter ≥ 3.47)
 └─ demo/                     (web playground, not published, outside the workspace; GitHub Pages)
 ```
@@ -753,6 +754,7 @@ Runtime dependencies of `sdflow`: **none**. Dev: `test`, `lints`.
 - [x] Nested states (§3.11): every rule in §5.2–§5.6 that changed and every new load code covered by a fixture or unit test (0.4)
 - [x] Delayed transitions (§3.12): every rule in §5.8 and every new load code covered by a fixture or unit test (0.5)
 - [x] A2UI screens (§12): every rule covered by a widget test against the basic catalog; the example runs end to end (0.6)
+- [x] Command line (§13): every conformance fixture passes through `sdflow simulate`; both diagram formats render in Mermaid 11 and Graphviz (0.7)
 
 ---
 
@@ -771,6 +773,7 @@ Runtime dependencies of `sdflow`: **none**. Dev: `test`, `lints`.
 | D9 | Nested states | Compound states with globally unique keys, bubbling events and `onDone` (§3.11), shipped in 0.4; parallel states not scheduled. See [RFC 0003](docs/rfcs/0003-nested-states.md) |
 | D10 | Delayed transitions | `after` with literal millisecond delays; snapshots keep due times so deadlines survive a restart (§3.12), shipped in 0.5. See [RFC 0004](docs/rfcs/0004-delayed-transitions.md) |
 | D11 | A2UI screens | A step's screen can be A2UI 1.0 JSON in `meta.a2ui`; actions become events, the flow's state is in the screen's data model under `/sdflow` (§12), shipped in 0.6. Stac waits for Stac 2.0. See [RFC 0005](docs/rfcs/0005-a2ui-adapter.md) |
+| D12 | Command line | A separate `sdflow_cli` package installs `sdflow validate`, `simulate` and `graph`, so `sdflow` keeps no runtime dependencies. Scenarios are conformance fixtures; an app manifest lets a backend check flows against each app version (§13), shipped in 0.7. See [RFC 0006](docs/rfcs/0006-cli.md) |
 
 ---
 
@@ -912,3 +915,53 @@ FlowNavigator(engine: engine, views: {'a2ui': a2uiView(catalogs: [basicCatalog()
 Catalog widgets bring their own requirements: the basic catalog's come from `material_ui`,
 so they need its `Material` (a `Scaffold`, through `pageBuilder`) and, in an app built on
 `flutter/material.dart`, its `MaterialLocalizations` too.
+
+---
+
+## 13. Command line — `sdflow_cli`
+
+`dart pub global activate sdflow_cli` installs an `sdflow` command. Each GitHub release
+of `sdflow_cli` also has native executables for Linux, macOS and Windows, for backends
+without Dart. See [RFC 0006](docs/rfcs/0006-cli.md) for the reasoning.
+
+### 13.1 Commands and exit codes
+
+| Command | Does |
+|---|---|
+| `sdflow validate <flow>... [--app manifest.json] [--strict] [--json]` | Load-time checks (§6); with `--app`, the names the app provides (§13.2) |
+| `sdflow simulate <scenario>... [--json]` | Runs scenarios (§13.3) and prints a trace of each step |
+| `sdflow graph <flow> [--format mermaid\|dot] [-o file]` | Draws the flow (§13.4) |
+
+A directory argument stands for the `.json` files directly in it. The exit code is `0`
+when everything passed, `1` when an issue was found or an expectation failed (warnings
+count only with `--strict`), and `64` for a bad command line.
+
+### 13.2 App manifest
+
+What one app version provides:
+
+```json
+{ "guards": ["isNewUser"], "actions": ["track"], "services": ["sendCode"], "views": ["text_input", "loading"] }
+```
+
+- Every key is optional; a missing key is not checked. Other keys are an error.
+- A guard, action or service the flow references but the manifest lacks is reported with
+  the code and path the engine uses when it is constructed (`unknown_guard`,
+  `unknown_action`, `unknown_service`). Built-in actions (§3.6) are never required.
+- A `meta.view` the manifest lacks is `unknown_view` at `<state>/meta/view`. The engine
+  never reports it, because views belong to the renderer (§3.3).
+
+### 13.3 Scenarios
+
+A scenario is a conformance fixture (§7) with one addition: `definition` may be a string,
+the path of a flow file relative to the scenario. Unknown keys in a scenario, a step or
+an `expect` fail the scenario, so a typo can't make it pass. A scenario with no `expect`
+still fails if the flow is invalid or the stubs miss a name it uses.
+
+### 13.4 Diagrams
+
+Not normative. Mermaid (`stateDiagram-v2`, the default) renders on GitHub; `dot` is for
+Graphviz. Edges are labelled with the event, `always`, `after <delay>`, `done` or `error`,
+followed by a registered guard's name in brackets, or `[expression]` for an inline guard.
+Compound states are composite states (Mermaid) or clusters (Graphviz). An internal
+transition is a loop on its state.

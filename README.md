@@ -22,6 +22,7 @@ action or service does.
 |---|---|---|
 | [`sdflow`](packages/sdflow) | The engine. Pure Dart, no runtime dependencies. | Flutter, server, CLI, web (JS and Wasm) |
 | [`sdflow_flutter`](packages/sdflow_flutter) | Renders a running flow as a page stack, with swipe and system back kept in sync. | Android, iOS, web, macOS, Windows, Linux |
+| [`sdflow_cli`](packages/sdflow_cli) | The `sdflow` command: validate flows against an app version, run scenarios, draw diagrams. | macOS, Linux, Windows, CI |
 | [`sdflow_a2ui`](packages/sdflow_a2ui) | Draws steps from [A2UI](https://a2ui.org) JSON inside the flow, so the server also controls each screen. | Same as [`a2ui_flutter`](https://pub.dev/packages/a2ui_flutter) |
 
 ## A flow in 30 seconds
@@ -92,6 +93,9 @@ navigation after payment, all from the server.
   definition (`after`), and their deadlines survive an app restart.
 - **Screens in the flow, too.** With `sdflow_a2ui`, a step's screen can be A2UI JSON in
   the definition; its buttons send flow events and it can show the flow's errors.
+- **Checked where flows are written.** `sdflow validate --app` catches a flow that names
+  a service or view an app version lacks, `sdflow simulate` runs scenarios on a virtual
+  clock, and `sdflow graph` puts a diagram in the pull request.
 - **Real back navigation.** History, steps excluded from history (`meta.history: false`)
   and steps that lock back (`meta.back: false`) behave the same for the iOS swipe, the
   AppBar button and Android system back.
@@ -119,8 +123,8 @@ Flutter 3.47+, as `a2ui_flutter` does, and is tested on stable.
 | 0.4 ✅ | Nested states |
 | 0.5 ✅ | Delayed transitions |
 | 0.6 ✅ | A2UI screens (`sdflow_a2ui`) |
+| 0.7 ✅ | Command line (`sdflow_cli`): `validate`, `simulate`, `graph` |
 | Later | Stac adapter, once Stac 2.0 is stable |
-| 0.7 | CLI: `validate`, `simulate`, graph export |
 
 ## Contributing
 
