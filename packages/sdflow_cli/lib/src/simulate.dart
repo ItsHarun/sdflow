@@ -313,7 +313,8 @@ final class _Malformed implements Exception {
 }
 
 /// Collects what happened during one step, for the trace. A subflow's
-/// states and notes are prefixed with its flow id, as in `addr:pick`.
+/// states are prefixed with its flow id, as in `addr:pick`, and its notes
+/// name it, as in `addr done`, so a note never reads like a state.
 final class _Trace extends FlowObserver {
   _Trace() : this._('', [], []);
 
@@ -321,6 +322,10 @@ final class _Trace extends FlowObserver {
 
   final String prefix;
   final List<String> entered;
+
+  /// `addr ` for a subflow's notes; empty for the root.
+  String get _flow =>
+      prefix.isEmpty ? '' : '${prefix.substring(0, prefix.length - 1)} ';
   final List<String> notes;
 
   void clear() {
@@ -347,11 +352,10 @@ final class _Trace extends FlowObserver {
       ].join(', ')}');
 
   @override
-  void onError(FlowErrorInfo error) =>
-      notes.add('${prefix}error ${error.code}');
+  void onError(FlowErrorInfo error) => notes.add('${_flow}error ${error.code}');
 
   @override
-  void onDone(Object? output) => notes.add('${prefix}done');
+  void onDone(Object? output) => notes.add('${_flow}done');
 }
 
 /// Builds a registry from a scenario's stubs and records what was called.

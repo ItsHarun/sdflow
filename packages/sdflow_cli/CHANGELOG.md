@@ -1,3 +1,8 @@
+## 0.8.1
+
+- `simulate` names a finished or failed subflow in a step's notes as `addr done` or
+  `addr error <code>`, so a note can't be read as the state `addr:done`.
+
 ## 0.8.0
 
 - Subflows (SPEC §3.7). `validate` resolves each `invoke.flow` among the flow files of

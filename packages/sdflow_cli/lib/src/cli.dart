@@ -10,7 +10,7 @@ import 'validate.dart';
 
 /// The version printed by `sdflow --version`. A test keeps it equal to the
 /// pubspec's.
-const packageVersion = '0.8.0';
+const packageVersion = '0.8.1';
 
 /// Exit code for a bad command line (BSD `EX_USAGE`).
 const usageExit = 64;

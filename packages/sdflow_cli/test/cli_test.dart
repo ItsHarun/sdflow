@@ -271,7 +271,7 @@ void main() {
       }).path;
       final (code, out, _) = await _sdflow(['simulate', scenario]);
       expect(code, 1);
-      expect(out, contains('→ address → addr:a → addr:done → paid'));
+      expect(out, contains('→ address → addr:a → addr:done → paid  addr done'));
       expect(out,
           contains('step 1 (check): expected child {"state":"a"}, got null'));
     });
