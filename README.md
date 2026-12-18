@@ -128,7 +128,8 @@ Flutter 3.47+, as `a2ui_flutter` does, and is tested on stable.
 | 0.6 ✅ | A2UI screens (`sdflow_a2ui`) |
 | 0.7 ✅ | Command line (`sdflow_cli`): `validate`, `simulate`, `graph` |
 | 0.8 ✅ | Subflows: a flow runs another flow (`invoke.flow`) |
-| Later | State shared by flows (a cart, a session); an app shell with tabs (parallel states); Stac adapter, once Stac 2.0 is stable |
+| 0.9 ✅ | Stores: state shared by flows and the app (a cart, a session) |
+| Later | An app shell with tabs (parallel states); Stac adapter, once Stac 2.0 is stable |
 
 ## Contributing
 
