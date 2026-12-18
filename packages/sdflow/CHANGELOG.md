@@ -1,3 +1,25 @@
+## 0.9.0
+
+- Stores: JSON objects the app owns and flows share, such as a cart or a session (SPEC
+  §5.9). Register them with `FlowRegistry(stores: {'cart': FlowStore({...})})`; several
+  engines, and the app's own widgets, can share one `FlowStore`. `set` replaces its
+  value and `changes` reports every change.
+- Flows read a store through the new scope root `/store/<name>` (in `from`, `input` and
+  `output`) and `var store.<name>...` in guards. They write one with the built-ins'
+  new `store` param, only if it was registered writable. Construction reports a store
+  the registry lacks as `unknown_store` and a write to a read-only store as
+  `read_only_store`. Form rules can't read stores (`invalid_pointer`).
+- When a store changes, every running flow that names it checks its `always`
+  transitions again, so "an empty cart leaves checkout" holds whoever emptied the cart.
+  A change from the app or another engine always emits a snapshot. A `set` made during
+  a step waits until the step ends, and engines that keep changing a store back fail
+  with `always_loop`. Restore checks them once too, since a store may have changed while
+  the flow was saved. Stores are not in snapshots.
+- **Breaking:** built-in actions reject params they don't know (`builtin_params`).
+  0.8 ignored them, which is why an 0.8 app writes a store-writing `assign` into
+  context: send such flows only to 0.9 apps (`sdflow validate --app` checks this).
+- `FlowDefinition.stores` and `writtenStores` list the stores a flow names and writes.
+
 ## 0.8.0
 
 - Subflows: an `invoke` can name another flow with `flow` instead of a service with

@@ -1,0 +1,51 @@
+{
+  "name": "a store pointer needs a store name",
+  "spec": [
+    "3.8",
+    "6"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "shop",
+    "version": "1",
+    "initial": "menu",
+    "states": {
+      "menu": {
+        "on": {
+          "NEXT": {
+            "target": "paid",
+            "actions": [
+              {
+                "type": "assign",
+                "params": {
+                  "path": "/a",
+                  "from": "/store"
+                }
+              },
+              {
+                "type": "assign",
+                "params": {
+                  "path": "/b",
+                  "from": "/store/bad-name/x"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "paid": {
+        "type": "final"
+      }
+    }
+  },
+  "expectIssues": [
+    {
+      "code": "invalid_pointer",
+      "path": "/states/menu/on/NEXT/actions/0/params/from"
+    },
+    {
+      "code": "invalid_pointer",
+      "path": "/states/menu/on/NEXT/actions/1/params/from"
+    }
+  ]
+}

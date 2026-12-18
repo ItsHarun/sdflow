@@ -1,0 +1,46 @@
+{
+  "name": "a built-in writing a read-only store",
+  "spec": [
+    "3.6",
+    "5.9",
+    "6"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "shop",
+    "version": "1",
+    "initial": "menu",
+    "states": {
+      "menu": {
+        "entry": [
+          {
+            "type": "assign",
+            "params": {
+              "store": "session",
+              "path": "/tier",
+              "value": "gold"
+            }
+          }
+        ],
+        "on": {
+          "NEXT": "paid"
+        }
+      },
+      "paid": {
+        "type": "final"
+      }
+    }
+  },
+  "stores": {
+    "session": {
+      "value": {},
+      "writable": false
+    }
+  },
+  "expectIssues": [
+    {
+      "code": "read_only_store",
+      "path": "/states/menu/entry/0/params/store"
+    }
+  ]
+}

@@ -96,9 +96,13 @@ final class _Condition {
 
 /// Compiles one guard expression, reporting problems through [add].
 final class _ExpressionCompiler {
-  _ExpressionCompiler(this.add);
+  _ExpressionCompiler(this.add, {this.onStore});
 
   final void Function(String code, String path, String message) add;
+
+  /// Records a `var` path into a store. Null where stores can't be read
+  /// (form rules), which makes such a path `invalid_pointer`.
+  final void Function(String name, String path)? onStore;
   int _nodes = 0;
   bool _tooLarge = false;
   String _root = '';
@@ -172,15 +176,21 @@ final class _ExpressionCompiler {
 
     if (op == 'var' || op == 'missing') {
       final paths = <(String, JsonPointer)>[];
+      final store = onStore;
       for (var i = 0; i < args.length; i++) {
         final pointer = _dotPath(args[i]);
-        if (pointer == null) {
+        final intoStore = pointer?.tokens.first == 'store';
+        if (pointer == null || (intoStore && store == null)) {
           _fail(
               'invalid_pointer',
               argPath(i),
-              'must be a dot path starting with context or event, '
-                  'such as "context.user.age"');
+              store == null
+                  ? 'must be a dot path starting with context or event, '
+                      'such as "context.user.age"'
+                  : 'must be a dot path starting with context, event or '
+                      'store.<name>, such as "context.user.age"');
         } else {
+          if (intoStore) store!(pointer.tokens[1], argPath(i));
           paths.add((args[i]! as String, pointer));
         }
       }
@@ -277,8 +287,7 @@ final class _ExpressionCompiler {
   static JsonPointer? _dotPath(Object? raw) {
     if (raw is! String) return null;
     final tokens = raw.split('.');
-    if (tokens.any((t) => t.isEmpty)) return null;
-    if (tokens.first != 'context' && tokens.first != 'event') return null;
+    if (tokens.any((t) => t.isEmpty) || !_isScopePath(tokens)) return null;
     return JsonPointer.tryParse('/${tokens.map(JsonPointer.escape).join('/')}');
   }
 }

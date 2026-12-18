@@ -1,0 +1,85 @@
+{
+  "name": "the app changing a store re-checks always and can leave a state",
+  "spec": [
+    "5.4",
+    "5.9"
+  ],
+  "stores": {
+    "cart": {
+      "value": {
+        "items": [
+          "tea"
+        ]
+      }
+    }
+  },
+  "definition": {
+    "sdflow": 1,
+    "id": "shop",
+    "version": "1",
+    "initial": "menu",
+    "states": {
+      "menu": {
+        "on": {
+          "NEXT": "basket"
+        }
+      },
+      "basket": {
+        "always": {
+          "target": "menu",
+          "guard": {
+            "==": [
+              {
+                "var": "store.cart.items.0"
+              },
+              null
+            ]
+          }
+        },
+        "on": {
+          "PAY": "paid"
+        }
+      },
+      "paid": {
+        "type": "final"
+      }
+    }
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "NEXT"
+      },
+      "expect": {
+        "state": "basket",
+        "history": [
+          "menu"
+        ]
+      }
+    },
+    {
+      "setStore": {
+        "cart": {
+          "items": [
+            "tea",
+            "cake"
+          ]
+        }
+      },
+      "expect": {
+        "state": "basket"
+      }
+    },
+    {
+      "setStore": {
+        "cart": {
+          "items": []
+        }
+      },
+      "expect": {
+        "state": "menu",
+        "history": []
+      }
+    }
+  ]
+}

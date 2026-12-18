@@ -1,0 +1,39 @@
+{
+  "name": "a built-in action rejects params it does not take",
+  "spec": [
+    "3.6",
+    "6"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "shop",
+    "version": "1",
+    "initial": "menu",
+    "states": {
+      "menu": {
+        "entry": [
+          {
+            "type": "assign",
+            "params": {
+              "path": "/a",
+              "value": 1,
+              "into": "cart"
+            }
+          }
+        ],
+        "on": {
+          "NEXT": "paid"
+        }
+      },
+      "paid": {
+        "type": "final"
+      }
+    }
+  },
+  "expectIssues": [
+    {
+      "code": "builtin_params",
+      "path": "/states/menu/entry/0"
+    }
+  ]
+}

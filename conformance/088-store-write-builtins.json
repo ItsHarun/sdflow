@@ -1,0 +1,82 @@
+{
+  "name": "assign, increment and unset write a store",
+  "spec": [
+    "3.6",
+    "5.9"
+  ],
+  "stores": {
+    "cart": {
+      "value": {
+        "count": 1,
+        "promo": "SPRING"
+      }
+    }
+  },
+  "definition": {
+    "sdflow": 1,
+    "id": "shop",
+    "version": "1",
+    "initial": "menu",
+    "states": {
+      "menu": {
+        "on": {
+          "ADD": {
+            "actions": [
+              {
+                "type": "assign",
+                "params": {
+                  "store": "cart",
+                  "path": "/items",
+                  "from": "/event/data/items"
+                }
+              },
+              {
+                "type": "increment",
+                "params": {
+                  "store": "cart",
+                  "path": "/count",
+                  "by": 2
+                }
+              },
+              {
+                "type": "unset",
+                "params": {
+                  "store": "cart",
+                  "path": "/promo"
+                }
+              }
+            ]
+          },
+          "NEXT": "paid"
+        }
+      },
+      "paid": {
+        "type": "final"
+      }
+    }
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "ADD",
+        "data": {
+          "items": [
+            "tea"
+          ]
+        }
+      },
+      "expect": {
+        "state": "menu",
+        "context": {},
+        "stores": {
+          "cart": {
+            "count": 3,
+            "items": [
+              "tea"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

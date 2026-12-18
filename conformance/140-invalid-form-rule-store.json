@@ -1,0 +1,51 @@
+{
+  "name": "a form rule cannot read a store",
+  "spec": [
+    "3.10",
+    "5.9"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "shop",
+    "version": "1",
+    "initial": "menu",
+    "states": {
+      "menu": {
+        "form": {
+          "fields": {
+            "qty": {
+              "type": "integer"
+            }
+          },
+          "rules": [
+            {
+              "check": {
+                "<=": [
+                  {
+                    "var": "event.data.qty"
+                  },
+                  {
+                    "var": "store.limits.max"
+                  }
+                ]
+              },
+              "message": "Too many"
+            }
+          ]
+        },
+        "on": {
+          "SUBMIT": "paid"
+        }
+      },
+      "paid": {
+        "type": "final"
+      }
+    }
+  },
+  "expectIssues": [
+    {
+      "code": "invalid_pointer",
+      "path": "/states/menu/form/rules/0/check/<=/1/var"
+    }
+  ]
+}

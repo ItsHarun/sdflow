@@ -1,0 +1,40 @@
+{
+  "name": "a built-in writing a store the app does not have",
+  "spec": [
+    "3.6",
+    "6"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "shop",
+    "version": "1",
+    "initial": "menu",
+    "states": {
+      "menu": {
+        "entry": [
+          {
+            "type": "assign",
+            "params": {
+              "store": "cart",
+              "path": "/count",
+              "value": 1
+            }
+          }
+        ],
+        "on": {
+          "NEXT": "paid"
+        }
+      },
+      "paid": {
+        "type": "final"
+      }
+    }
+  },
+  "stores": {},
+  "expectIssues": [
+    {
+      "code": "unknown_store",
+      "path": "/states/menu/entry/0/params/store"
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "name": "a guard path into a store the app does not have",
+  "spec": [
+    "3.9",
+    "6"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "shop",
+    "version": "1",
+    "initial": "menu",
+    "states": {
+      "menu": {
+        "on": {
+          "NEXT": {
+            "target": "paid",
+            "guard": {
+              "==": [
+                {
+                  "var": "store.cart.count"
+                },
+                0
+              ]
+            }
+          }
+        }
+      },
+      "paid": {
+        "type": "final"
+      }
+    }
+  },
+  "stores": {},
+  "expectIssues": [
+    {
+      "code": "unknown_store",
+      "path": "/states/menu/on/NEXT/guard/==/0/var"
+    }
+  ]
+}

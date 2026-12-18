@@ -1,0 +1,63 @@
+{
+  "name": "a guard expression reads a store",
+  "spec": [
+    "3.9",
+    "5.9"
+  ],
+  "stores": {
+    "cart": {
+      "value": {
+        "items": [
+          "tea"
+        ]
+      }
+    }
+  },
+  "definition": {
+    "sdflow": 1,
+    "id": "shop",
+    "version": "1",
+    "initial": "gate",
+    "states": {
+      "gate": {
+        "always": [
+          {
+            "target": "menu",
+            "guard": {
+              "==": [
+                {
+                  "var": "store.cart.items.0"
+                },
+                null
+              ]
+            }
+          },
+          {
+            "target": "checkout"
+          }
+        ]
+      },
+      "menu": {
+        "on": {
+          "NEXT": "checkout"
+        }
+      },
+      "checkout": {
+        "on": {
+          "PAY": "paid"
+        }
+      },
+      "paid": {
+        "type": "final"
+      }
+    }
+  },
+  "steps": [
+    {
+      "expect": {
+        "state": "checkout",
+        "history": []
+      }
+    }
+  ]
+}

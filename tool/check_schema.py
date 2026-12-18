@@ -26,7 +26,9 @@ for path in sorted((root / "conformance").glob("*.json")):
 must_fail = {
     "unknown operator": {"cat": ["a"]},
     "two operators in one object": {"==": [1, 1], "!=": [1, 2]},
-    "var outside context/event": {"var": "user.age"},
+    "var outside context/event/store": {"var": "user.age"},
+    "var into a store with no name": {"var": "store"},
+    "var into a store with a bad name": {"var": "store.my-cart.items"},
     "too many arguments": {">": [1, 2, 3]},
 }
 

@@ -1,0 +1,81 @@
+{
+  "name": "a store change re-checks the always of a section the flow is in",
+  "spec": [
+    "3.11",
+    "5.9"
+  ],
+  "stores": {
+    "cart": {
+      "value": {
+        "items": [
+          "tea"
+        ]
+      }
+    }
+  },
+  "definition": {
+    "sdflow": 1,
+    "id": "shop",
+    "version": "1",
+    "initial": "menu",
+    "states": {
+      "menu": {
+        "on": {
+          "NEXT": "checkout"
+        }
+      },
+      "checkout": {
+        "initial": "review",
+        "always": {
+          "target": "menu",
+          "guard": {
+            "==": [
+              {
+                "var": "store.cart.items.0"
+              },
+              null
+            ]
+          }
+        },
+        "states": {
+          "review": {
+            "on": {
+              "NEXT": "pay"
+            }
+          },
+          "pay": {
+            "on": {
+              "PAY": "paid"
+            }
+          }
+        }
+      },
+      "paid": {
+        "type": "final"
+      }
+    }
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "NEXT"
+      }
+    },
+    {
+      "send": {
+        "type": "NEXT"
+      },
+      "expect": {
+        "state": "pay"
+      }
+    },
+    {
+      "setStore": {
+        "cart": {}
+      },
+      "expect": {
+        "state": "menu"
+      }
+    }
+  ]
+}

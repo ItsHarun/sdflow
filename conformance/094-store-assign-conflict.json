@@ -1,0 +1,53 @@
+{
+  "name": "writing a store through a non-container fails the flow",
+  "spec": [
+    "5.7",
+    "5.9"
+  ],
+  "stores": {
+    "cart": {
+      "value": {
+        "items": "tea"
+      }
+    }
+  },
+  "definition": {
+    "sdflow": 1,
+    "id": "shop",
+    "version": "1",
+    "initial": "menu",
+    "states": {
+      "menu": {
+        "on": {
+          "ADD": {
+            "actions": [
+              {
+                "type": "assign",
+                "params": {
+                  "store": "cart",
+                  "path": "/items/name",
+                  "value": "cake"
+                }
+              }
+            ]
+          },
+          "NEXT": "paid"
+        }
+      },
+      "paid": {
+        "type": "final"
+      }
+    }
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "ADD"
+      },
+      "expect": {
+        "status": "error",
+        "errorCode": "assign_conflict"
+      }
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "name": "a pointer into a store the app does not have",
+  "spec": [
+    "5.9",
+    "6"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "shop",
+    "version": "1",
+    "initial": "menu",
+    "states": {
+      "menu": {
+        "invoke": {
+          "src": "price",
+          "input": {
+            "items": "/store/cart/items"
+          },
+          "onDone": "paid"
+        }
+      },
+      "paid": {
+        "type": "final"
+      }
+    }
+  },
+  "registry": {
+    "services": {
+      "price": {
+        "resolve": 1
+      }
+    }
+  },
+  "stores": {},
+  "expectIssues": [
+    {
+      "code": "unknown_store",
+      "path": "/states/menu/invoke/input/items"
+    }
+  ]
+}

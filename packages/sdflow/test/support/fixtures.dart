@@ -26,6 +26,7 @@ const expectKeys = {
   'timers',
   'actionsCalled',
   'servicesCalled',
+  'stores',
   'child',
 };
 

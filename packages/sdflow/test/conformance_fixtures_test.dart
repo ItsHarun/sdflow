@@ -31,7 +31,8 @@ void main() {
       for (final step in (fixture['steps'] as List<Object?>? ?? const [])) {
         final s = step as Map<String, Object?>;
         expect(s.keys, everyElement(isIn(_stepKeys)));
-        expect(['send', 'back', 'advance'].where(s.containsKey).length,
+        expect(
+            ['send', 'back', 'advance', 'setStore'].where(s.containsKey).length,
             lessThan(2));
         final expectations = s['expect'] as Map<String, Object?>? ?? const {};
         expect(expectations.keys, everyElement(isIn(expectKeys)));
@@ -44,6 +45,13 @@ void main() {
 
       for (final flow in (fixture['flows'] as List<Object?>? ?? const [])) {
         expect(flow, isA<Map<String, Object?>>());
+      }
+
+      final stores = fixture['stores'] as Map<String, Object?>? ?? const {};
+      for (final store in stores.values) {
+        final s = store as Map<String, Object?>;
+        expect(s.keys, everyElement(isIn(const {'value', 'writable'})));
+        expect(s['value'], isA<Map<String, Object?>>());
       }
 
       for (final issue
@@ -61,9 +69,10 @@ const _fixtureKeys = {
   'spec',
   'definition',
   'flows',
+  'stores',
   'registry',
   'start',
   'steps',
   'expectIssues',
 };
-const _stepKeys = {'send', 'back', 'advance', 'expect'};
+const _stepKeys = {'send', 'back', 'advance', 'setStore', 'expect'};

@@ -20,9 +20,21 @@ void _run(JsonMap fixture, FakeAsync clock) {
   final flowsJson =
       (fixture['flows'] as List<Object?>? ?? const []).cast<JsonMap>();
   final recorder = _Recorder();
+  final stores = switch (fixture['stores']) {
+    final JsonMap given => {
+        for (final e in given.entries)
+          e.key: FlowStore((e.value! as JsonMap)['value']! as JsonMap,
+              writable: (e.value! as JsonMap)['writable'] as bool? ?? true),
+      },
+    // Every store a flow names, writable and empty.
+    _ => {
+        for (final json in [definitionJson, ...flowsJson])
+          for (final name in _storesOf(json)) name: FlowStore(const {}),
+      },
+  };
   final registry = switch (fixture['registry']) {
-    final JsonMap stubs => recorder.fromStubs(stubs),
-    _ => recorder.permissive([definitionJson, ...flowsJson]),
+    final JsonMap stubs => recorder.fromStubs(stubs, stores),
+    _ => recorder.permissive([definitionJson, ...flowsJson], stores),
   };
   FlowEngine build({DateTime Function()? now}) =>
       FlowEngine(FlowDefinition.parse(definitionJson),
@@ -64,8 +76,24 @@ void _run(JsonMap fixture, FakeAsync clock) {
     if (step['advance'] case final int ms) {
       clock.elapse(Duration(milliseconds: ms));
     }
-    _check(engine, recorder, step['expect'] as JsonMap? ?? const {}, 'step $i');
+    if (step['setStore'] case final JsonMap values) {
+      for (final e in values.entries) {
+        stores[e.key]!.set(e.value! as JsonMap);
+      }
+      clock.flushMicrotasks();
+    }
+    _check(engine, recorder, step['expect'] as JsonMap? ?? const {}, 'step $i',
+        stores);
     recorder.clear();
+  }
+}
+
+/// The stores [json] names; none if it does not parse.
+Set<String> _storesOf(JsonMap json) {
+  try {
+    return FlowDefinition.parse(json).stores;
+  } on FlowDefinitionException {
+    return const {};
   }
 }
 
@@ -78,12 +106,16 @@ List<FlowIssue> _issuesOf(void Function() build) {
   fail('expected a FlowDefinitionException');
 }
 
-void _check(
-    FlowEngine engine, _Recorder recorder, JsonMap expected, String reason) {
+void _check(FlowEngine engine, _Recorder recorder, JsonMap expected,
+    String reason, Map<String, FlowStore> stores) {
   final actual = <String, Object? Function()>{
     'canGoBack': () => engine.canGoBack,
     'actionsCalled': () => recorder.actions,
     'servicesCalled': () => recorder.services,
+    'stores': () => {
+          for (final name in (expected['stores']! as JsonMap).keys)
+            name: stores[name]?.value,
+        },
   };
   for (final e in expected.entries) {
     if (actual[e.key] case final read?) {
@@ -135,7 +167,9 @@ final class _Recorder {
     services.clear();
   }
 
-  FlowRegistry fromStubs(JsonMap stubs) => FlowRegistry(
+  FlowRegistry fromStubs(JsonMap stubs, Map<String, FlowStore> stores) =>
+      FlowRegistry(
+        stores: stores,
         guards: {
           for (final e in (stubs['guards'] as JsonMap? ?? const {}).entries)
             e.key: (_) => e.value! as bool,
@@ -153,7 +187,8 @@ final class _Recorder {
 
   /// Registers every name the definition references: guards pass, services
   /// resolve null.
-  FlowRegistry permissive(List<JsonMap> definitions) {
+  FlowRegistry permissive(
+      List<JsonMap> definitions, Map<String, FlowStore> stores) {
     final guards = <String>{}, actions = <String>{}, services = <String>{};
     void walk(Object? node) {
       if (node is List<Object?>) {
@@ -180,6 +215,7 @@ final class _Recorder {
       walk(definition['states']);
     }
     return FlowRegistry(
+      stores: stores,
       guards: {for (final n in guards) n: (_) => true},
       actions: {
         for (final n in actions)

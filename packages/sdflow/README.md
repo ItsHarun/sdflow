@@ -82,6 +82,9 @@ render from `definition.metaOf(engine.snapshot.state!)` and rebuild on `engine.c
 - Subflows (`invoke.flow`): a state runs another flow with its own context, input and
   output; events and BACK reach it first, and its snapshot nests in the parent's
   (`FlowEngine(..., flows: [...])`, `snapshot.child`)
+- Stores: JSON objects the app owns and flows share, such as a cart. Flows read them
+  through `/store/cart` and `var store.cart...`, write them with the built-ins if the
+  app allows, and move on when one changes (`FlowRegistry(stores: {...})`, `FlowStore`)
 - A [JSON Schema](https://github.com/ItsHarun/sdflow/blob/main/flow.schema.json) for editors and server-side checks
 - A [language-neutral conformance suite](https://github.com/ItsHarun/sdflow/tree/main/conformance)
 

@@ -1,0 +1,67 @@
+{
+  "name": "a store write is visible to later actions in the same step",
+  "spec": [
+    "3.6",
+    "5.2",
+    "5.9"
+  ],
+  "stores": {
+    "cart": {
+      "value": {
+        "count": 0
+      }
+    }
+  },
+  "definition": {
+    "sdflow": 1,
+    "id": "shop",
+    "version": "1",
+    "initial": "menu",
+    "states": {
+      "menu": {
+        "on": {
+          "ADD": {
+            "actions": [
+              {
+                "type": "assign",
+                "params": {
+                  "store": "cart",
+                  "path": "/count",
+                  "value": 5
+                }
+              },
+              {
+                "type": "assign",
+                "params": {
+                  "path": "/seen",
+                  "from": "/store/cart/count"
+                }
+              }
+            ]
+          },
+          "NEXT": "paid"
+        }
+      },
+      "paid": {
+        "type": "final"
+      }
+    }
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "ADD"
+      },
+      "expect": {
+        "context": {
+          "seen": 5
+        },
+        "stores": {
+          "cart": {
+            "count": 5
+          }
+        }
+      }
+    }
+  ]
+}

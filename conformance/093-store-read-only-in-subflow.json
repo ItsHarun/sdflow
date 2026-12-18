@@ -1,0 +1,87 @@
+{
+  "name": "a subflow reads a read-only store",
+  "spec": [
+    "3.7",
+    "5.9"
+  ],
+  "stores": {
+    "session": {
+      "value": {
+        "tier": "gold"
+      },
+      "writable": false
+    }
+  },
+  "definition": {
+    "sdflow": 1,
+    "id": "shop",
+    "version": "1",
+    "initial": "menu",
+    "states": {
+      "menu": {
+        "on": {
+          "NEXT": "offers"
+        }
+      },
+      "offers": {
+        "invoke": {
+          "flow": "offers",
+          "onDone": "menu"
+        }
+      }
+    }
+  },
+  "flows": [
+    {
+      "sdflow": 1,
+      "id": "offers",
+      "version": "1",
+      "initial": "gate",
+      "states": {
+        "gate": {
+          "always": [
+            {
+              "target": "gold",
+              "guard": {
+                "==": [
+                  {
+                    "var": "store.session.tier"
+                  },
+                  "gold"
+                ]
+              }
+            },
+            {
+              "target": "plain"
+            }
+          ]
+        },
+        "gold": {
+          "on": {
+            "OK": "done"
+          }
+        },
+        "plain": {
+          "on": {
+            "OK": "done"
+          }
+        },
+        "done": {
+          "type": "final"
+        }
+      }
+    }
+  ],
+  "steps": [
+    {
+      "send": {
+        "type": "NEXT"
+      },
+      "expect": {
+        "child": {
+          "state": "gold"
+        }
+      }
+    }
+  ]
+}

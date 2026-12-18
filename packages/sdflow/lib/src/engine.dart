@@ -101,6 +101,9 @@ final class FlowEngine {
   /// id, and [FlowDefinitionException] if a reachable flow invokes one that
   /// is not given, invokes itself through any chain (`flow_cycle`), or
   /// references a name [registry] does not have.
+  ///
+  /// A store a flow names must be in [registry] (`unknown_store`), and one
+  /// it writes must be writable (`read_only_store`), SPEC §5.9.
   FlowEngine(this.definition,
       {required this.registry,
       this.observer,
@@ -152,6 +155,14 @@ final class FlowEngine {
       engine.dispose();
       rethrow;
     }
+    if (engine._storeNames.isNotEmpty) {
+      // A store may have changed while the flow was saved (SPEC §5.9).
+      engine
+        .._listen()
+        .._queue
+            .add(_Queued(const FlowEvent._('sdflow.restore'), recheck: true))
+        .._drain();
+    }
     return engine;
   }
 
@@ -171,9 +182,21 @@ final class FlowEngine {
   List<FlowIssue> _check() {
     final issues = <FlowIssue>[];
     final checked = <String>{};
+    final stores = <String>{};
     void visit(FlowDefinition flow, List<String> chain) {
       final where =
           identical(flow, definition) ? '' : ' (in flow "${flow.id}")';
+      for (final ref in flow._storeRefs) {
+        stores.add(ref.name);
+        final store = registry.stores[ref.name];
+        if (store == null) {
+          issues.add(FlowIssue('unknown_store', ref.path,
+              '"${ref.name}" is not a registered store$where'));
+        } else if (ref.write && !store.writable) {
+          issues.add(FlowIssue('read_only_store', ref.path,
+              'store "${ref.name}" is read-only$where'));
+        }
+      }
       for (final state in flow._states.values) {
         for (final (ref, kind) in state.refs) {
           if (_isMissing(ref, kind)) {
@@ -197,6 +220,7 @@ final class FlowEngine {
     }
 
     visit(definition, [definition.id]);
+    _storeNames = stores;
     return issues;
   }
 
@@ -300,6 +324,21 @@ final class FlowEngine {
   int _invokeSeq = 0;
   _ActiveInvoke? _invoke;
 
+  /// Root only: the stores any flow in the tree names (SPEC §5.9).
+  Set<String> _storeNames = const {};
+
+  /// Root only: whether it is in its stores' listeners.
+  bool _listening = false;
+
+  /// Root only: re-checks for other engines' changes, in the current run of
+  /// store work, that took a transition and wrote a store again, to stop
+  /// engines that keep changing a store back.
+  int _storeRechecks = 0;
+
+  /// Root only: stores written in this macrostep, to re-check and announce.
+  final _storesToRecheck = <String>{};
+  final _storesToNotify = <String>{};
+
   /// Enters the initial state. [input] is deep-merged over the definition's
   /// context.
   ///
@@ -313,6 +352,7 @@ final class FlowEngine {
     if (!isJson(input)) {
       throw ArgumentError.value(input, 'input', 'must be JSON');
     }
+    _listen();
     _step(() {
       _begin(input);
       return true;
@@ -404,6 +444,7 @@ final class FlowEngine {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    _unlisten();
     _cancelInvoke();
     _cancelTimers();
     _queue.clear();
@@ -439,15 +480,101 @@ final class FlowEngine {
   void _step(bool Function() body) {
     _alwaysCount = 0;
     _stepping = true;
-    bool changed;
+    _enginesStepping++;
     try {
-      changed = body();
-    } on _Halt {
-      changed = true;
+      bool changed;
+      try {
+        changed = body();
+        changed = _recheckWritten() || changed;
+      } on _Halt {
+        changed = true;
+      } finally {
+        _stepping = false;
+        _enginesStepping--;
+      }
+      if (changed && !_changes.isClosed) _changes.add(snapshot);
     } finally {
-      _stepping = false;
+      // Even when a host callback threw: what was written is announced.
+      _announceStores();
+      _runDeferred();
     }
-    if (changed && !_changes.isClosed) _changes.add(snapshot);
+  }
+
+  // ------------------------------------------------------------------ stores
+
+  /// Listens to the stores the tree names, so their changes re-check it.
+  void _listen() {
+    if (_listening) return;
+    _listening = true;
+    for (final name in _storeNames) {
+      registry.stores[name]!._listeners.add((this, name));
+    }
+  }
+
+  void _unlisten() {
+    if (!_listening) return;
+    _listening = false;
+    for (final store in registry.stores.values) {
+      store._listeners.removeWhere((l) => identical(l.$1, this));
+    }
+  }
+
+  /// A store changed outside this tree's macrosteps (SPEC §5.9 rule 4).
+  void _storeChanged(String name) {
+    if (_disposed) return;
+    if (_status != FlowStatus.active) {
+      // A finished flow never reacts again.
+      _unlisten();
+      return;
+    }
+    _queue.add(_Queued(FlowEvent._('sdflow.store.$name'), recheck: true));
+    _drain();
+  }
+
+  /// A flow in this tree wrote [name] (SPEC §5.9 rules 2 and 3).
+  void _wrote(String name) {
+    registry.stores[name]!._touch();
+    _root
+      .._storesToRecheck.add(name)
+      .._storesToNotify.add(name);
+  }
+
+  /// Re-checks the tree after this macrostep wrote stores, once more each
+  /// time the transition it takes writes again (SPEC §5.9 rule 3).
+  bool _recheckWritten() {
+    var changed = false;
+    while (_storesToRecheck.isNotEmpty) {
+      final name = _storesToRecheck.first;
+      _storesToRecheck.clear();
+      if (!_recheck(FlowEvent._('sdflow.store.$name'))) break;
+      changed = true;
+    }
+    return changed;
+  }
+
+  /// Offers each running flow's `always` transitions, deepest first, and
+  /// takes the first that passes (SPEC §5.9).
+  bool _recheck(FlowEvent event) {
+    if (_status != FlowStatus.active) return false;
+    for (final e in _chain.toList().reversed) {
+      if (e._status != FlowStatus.active) continue;
+      if (e._guarded(() => e._checkAlways(event))) {
+        _propagate(e);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// Tells the app and other engines about the stores this step changed.
+  void _announceStores() {
+    _storesToRecheck.clear();
+    if (_storesToNotify.isEmpty) return;
+    final names = [..._storesToNotify];
+    _storesToNotify.clear();
+    for (final name in names) {
+      registry.stores[name]!._changed(this);
+    }
   }
 
   void _drain() {
@@ -455,7 +582,7 @@ final class FlowEngine {
     while (_queue.isNotEmpty && !_disposed) {
       final queued = _queue.removeFirst();
       if (_status != FlowStatus.active) {
-        if (queued.token == null && queued.timer == null) {
+        if (queued.token == null && queued.timer == null && !queued.recheck) {
           _notify((o) => o.onUnhandled(_state ?? '', queued.event));
         }
         continue;
@@ -476,6 +603,17 @@ final class FlowEngine {
   /// engine that started them; app events go to the deepest flow first.
   bool _process(_Queued queued) {
     final target = queued.engine ?? this;
+    if (queued.recheck) {
+      if (_recheck(queued.event) && _storesToNotify.isNotEmpty) {
+        // Moved and wrote again: count it, to stop ping-pong (§5.9 rule 4).
+        _reacting.add(this);
+        if (++_storeRechecks > _maxAlwaysPerStep) {
+          _fail(const FlowErrorInfo('always_loop',
+              'stores changed back and forth more than $_maxAlwaysPerStep times'));
+        }
+      }
+      return true; // views that show a store redraw (SPEC §5.9 rule 4)
+    }
     if (queued.timer == null && queued.token == null) {
       return _deliver(queued.event);
     }
@@ -850,21 +988,25 @@ final class FlowEngine {
   }
 
   void _apply(_Builtin b, FlowEvent event) {
+    final store = b.store;
+    final target = store == null ? _context : registry.stores[store]!._value;
     final bool ok;
     switch (b.op) {
       case 'assign':
         final value = b.from == null ? b.value : b.from!.read(_scope(event));
-        ok = b.path.write(_context, copyJson(value));
+        ok = b.path.write(target, copyJson(value));
       case 'increment':
-        final current = b.path.read(_context) ?? 0;
-        ok = current is num && b.path.write(_context, current + b.by);
+        final current = b.path.read(target) ?? 0;
+        ok = current is num && b.path.write(target, current + b.by);
       default:
-        b.path.remove(_context);
+        b.path.remove(target);
         ok = true;
     }
+    if (store != null) _wrote(store);
     if (!ok) {
+      final where = store == null ? 'context' : 'store "$store"';
       _fail(FlowErrorInfo(
-          'assign_conflict', '${b.op} cannot write context at "${b.path}"'));
+          'assign_conflict', '${b.op} cannot write $where at "${b.path}"'));
     }
   }
 
@@ -984,8 +1126,13 @@ final class FlowEngine {
 
   JsonMap get _frozenContext => copyJson(_context, frozen: true) as JsonMap;
 
-  JsonMap _scope(FlowEvent event) =>
-      {'context': _context, 'event': event._scope};
+  JsonMap _scope(FlowEvent event) => {
+        'context': _context,
+        'event': event._scope,
+        'store': {
+          for (final e in registry.stores.entries) e.key: e.value._value,
+        },
+      };
 
   Never _fail(FlowErrorInfo info) {
     _status = FlowStatus.error;
@@ -1015,9 +1162,14 @@ final class FlowEngine {
 }
 
 final class _Queued {
-  _Queued(this.event, {this.token, this.timer, this.engine});
+  _Queued(this.event,
+      {this.token, this.timer, this.engine, this.recheck = false});
 
   final FlowEvent event;
+
+  /// A store changed, or the flow was restored: re-check `always`
+  /// transitions (SPEC §5.9).
+  final bool recheck;
 
   /// For timers and service results: the engine (root or subflow) that
   /// started them. Null for app events, which go to the root.

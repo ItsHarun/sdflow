@@ -5,6 +5,15 @@ final _stateKeyPattern = RegExp(r'^[a-zA-Z][a-zA-Z0-9_]*$');
 final _eventPattern = RegExp(r'^[A-Z][A-Z0-9_.]*$');
 final _refPattern = RegExp(r'^[a-zA-Z][a-zA-Z0-9_.]*$');
 final _delayPattern = RegExp(r'^[1-9][0-9]{0,9}$');
+final _storeNamePattern = RegExp(r'^[a-zA-Z][a-zA-Z0-9_]*$');
+
+/// Whether [tokens] start at a scope root (SPEC §3.8): `context`, `event`,
+/// or `store` followed by a store name.
+bool _isScopePath(List<String> tokens) => switch (tokens) {
+      ['context' || 'event', ...] => true,
+      ['store', final name, ...] => _storeNamePattern.hasMatch(name),
+      _ => false,
+    };
 const _maxDelay = 2147483647;
 const _builtinActions = {'assign', 'unset', 'increment'};
 const _reservedEventPrefix = 'sdflow.';
@@ -50,8 +59,10 @@ final class FlowDefinition {
     required this.warnings,
     required JsonMap context,
     required Map<String, _State> states,
+    required List<_StoreRef> storeRefs,
   })  : _context = context,
-        _states = states;
+        _states = states,
+        _storeRefs = storeRefs;
 
   /// Parses and validates [json]. Registry names are checked later, by the
   /// [FlowEngine] constructor.
@@ -73,6 +84,19 @@ final class FlowDefinition {
 
   final JsonMap _context;
   final Map<String, _State> _states;
+
+  /// Every place the flow names a store (SPEC §5.9), for the engine's checks.
+  final List<_StoreRef> _storeRefs;
+
+  /// The stores this flow reads or writes (SPEC §5.9). Subflows it runs are
+  /// not included.
+  Set<String> get stores => {for (final r in _storeRefs) r.name};
+
+  /// The stores this flow writes with a built-in action's `store` param.
+  Set<String> get writtenStores => {
+        for (final r in _storeRefs)
+          if (r.write) r.name,
+      };
 
   /// Keys of every state at every depth, parents before their children, in
   /// definition order.
@@ -141,6 +165,15 @@ final class FlowDefinition {
 
 enum _RefKind { guard, action, service }
 
+/// A store named by a pointer, a `var` path or a built-in's `store` param.
+final class _StoreRef {
+  _StoreRef(this.name, this.path, {this.write = false});
+
+  final String name;
+  final String path;
+  final bool write;
+}
+
 final class _Ref {
   _Ref(this.name, this.params, this.path, {this.builtin});
 
@@ -151,9 +184,13 @@ final class _Ref {
 }
 
 final class _Builtin {
-  _Builtin(this.op, this.path, {this.from, this.value, this.by = 1});
+  _Builtin(this.op, this.path,
+      {this.store, this.from, this.value, this.by = 1});
 
   final String op;
+
+  /// The store [path] points into (SPEC §5.9); null for context.
+  final String? store;
   final JsonPointer path;
   final JsonPointer? from;
   final Object? value;
@@ -287,6 +324,7 @@ final class _Parser {
   final JsonMap json;
   final _issues = <FlowIssue>[];
   final _stateKeys = <String>{};
+  final _storeRefs = <_StoreRef>[];
 
   void _add(String code, String path, String message) =>
       _issues.add(FlowIssue(code, path, message));
@@ -343,6 +381,7 @@ final class _Parser {
       initial: initial!,
       context: copyJson(context, frozen: true) as JsonMap,
       states: Map.unmodifiable(states),
+      storeRefs: List.unmodifiable(_storeRefs),
       warnings: _warnings(states, initial),
     );
   }
@@ -601,7 +640,9 @@ final class _Parser {
           ? _ref(rawGuard, '$path/guard', _RefKind.guard)
           : null,
       condition: rawGuard != null && !isRef
-          ? _ExpressionCompiler(_add).compile(rawGuard, '$path/guard')
+          ? _ExpressionCompiler(_add,
+                  onStore: (name, p) => _storeRefs.add(_StoreRef(name, p)))
+              .compile(rawGuard, '$path/guard')
           : null,
       actions: _refs(raw['actions'], '$path/actions'),
       reenter: reenter == true,
@@ -660,18 +701,41 @@ final class _Parser {
   }
 
   _Builtin? _builtin(String op, JsonMap params, String path) {
+    final allowed = switch (op) {
+      'assign' => const {'path', 'store', 'value', 'from'},
+      'increment' => const {'path', 'store', 'by'},
+      _ => const {'path', 'store'},
+    };
+    final unknown = params.keys.where((k) => !allowed.contains(k)).toList();
+    if (unknown.isNotEmpty) {
+      _add('builtin_params', path,
+          '$op does not take ${unknown.map((k) => '"$k"').join(', ')}');
+      return null;
+    }
+    final store = params['store'];
+    if (store != null &&
+        (store is! String || !_storeNamePattern.hasMatch(store))) {
+      _add('builtin_params', path,
+          '"store" must be a store name matching ${_storeNamePattern.pattern}');
+      return null;
+    }
+    final into = store == null ? 'context' : 'the store';
     final rawPath = params['path'];
     final target = rawPath is String ? JsonPointer.tryParse(rawPath) : null;
     if (rawPath is String && target == null) {
       _add('invalid_pointer', '$path/params/path',
-          'must be a JSON Pointer into context');
+          'must be a JSON Pointer into $into');
       return null;
     }
     if (target == null || target.tokens.isEmpty) {
       _add('builtin_params', path,
-          '$op needs "path": a non-empty JSON Pointer into context');
+          '$op needs "path": a non-empty JSON Pointer into $into');
       return null;
     }
+    if (store is String) {
+      _storeRefs.add(_StoreRef(store, '$path/params/store', write: true));
+    }
+    final name = store as String?;
     switch (op) {
       case 'assign':
         final hasValue = params.containsKey('value');
@@ -680,18 +744,22 @@ final class _Parser {
               'assign needs exactly one of "value" or "from"');
           return null;
         }
-        if (hasValue) return _Builtin(op, target, value: params['value']);
+        if (hasValue) {
+          return _Builtin(op, target, store: name, value: params['value']);
+        }
         final from = _scopePointer(params['from'], '$path/params/from');
-        return from == null ? null : _Builtin(op, target, from: from);
+        return from == null
+            ? null
+            : _Builtin(op, target, store: name, from: from);
       case 'increment':
         final by = params['by'] ?? 1;
         if (by is! num) {
           _add('builtin_params', path, '"by" must be a number');
           return null;
         }
-        return _Builtin(op, target, by: by);
+        return _Builtin(op, target, store: name, by: by);
       default:
-        return _Builtin(op, target);
+        return _Builtin(op, target, store: name);
     }
   }
 
@@ -771,17 +839,21 @@ final class _Parser {
   JsonPointer? _scopePointer(Object? raw, String path) {
     final pointer = raw is String ? _parseScope(raw) : null;
     if (pointer == null) {
-      _add('invalid_pointer', path,
-          'must be a JSON Pointer starting with /context or /event');
+      _add(
+          'invalid_pointer',
+          path,
+          'must be a JSON Pointer starting with /context, /event or '
+              '/store/<name>');
+    } else if (pointer.tokens.first == 'store') {
+      _storeRefs.add(_StoreRef(pointer.tokens[1], path));
     }
     return pointer;
   }
 
   static JsonPointer? _parseScope(String raw) {
     final pointer = JsonPointer.tryParse(raw);
-    if (pointer == null || pointer.tokens.isEmpty) return null;
-    final root = pointer.tokens.first;
-    return root == 'context' || root == 'event' ? pointer : null;
+    if (pointer == null || !_isScopePath(pointer.tokens)) return null;
+    return pointer;
   }
 
   String? _string(JsonMap map, String key, String base, {RegExp? pattern}) {

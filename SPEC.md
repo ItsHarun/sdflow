@@ -1,7 +1,7 @@
 # sdflow — Core Specification
 
 > `sdflow` = "server-driven flow".
-> Status: **v0.8** (subflows, §3.7; command line, §13; A2UI screens, §12; delayed transitions, §3.12; nested states, §3.11; forms, §3.10; guard expressions, §3.9) · Packages: `sdflow` (pure Dart, zero dependencies), `sdflow_flutter` (§11), `sdflow_a2ui` (§12) and `sdflow_cli` (§13) · Dart SDK `^3.6.0` (`sdflow_a2ui`: 3.13)
+> Status: **v0.9** (stores, §5.9; subflows, §3.7; command line, §13; A2UI screens, §12; delayed transitions, §3.12; nested states, §3.11; forms, §3.10; guard expressions, §3.9) · Packages: `sdflow` (pure Dart, zero dependencies), `sdflow_flutter` (§11), `sdflow_a2ui` (§12) and `sdflow_cli` (§13) · Dart SDK `^3.6.0` (`sdflow_a2ui`: 3.13)
 
 ---
 
@@ -41,7 +41,7 @@ v0.1 is the **pure-Dart engine only**: no Flutter, no rendering. It must be usab
 | Stac adapter | After Stac 2.0 is stable |
 | CLI (`validate`, `simulate`, graph export) | ✅ 0.7 (§13) |
 | Subflows: a flow running another flow | ✅ 0.8 (§3.7) |
-| State shared by flows (a cart, a session) | Later |
+| State shared by flows (a cart, a session) | ✅ 0.9 (§5.9) |
 
 ---
 
@@ -49,10 +49,10 @@ v0.1 is the **pure-Dart engine only**: no Flutter, no rendering. It must be usab
 
 1. **XState-compatible shape.** Definitions follow the XState v5 JSON config shape (`id`, `initial`, `context`, `states`, `on`, `entry`, `exit`, `invoke`, `always`, `type: "final"`, `meta`). Guards, actions and services are **referenced by name**, never sent as code. sdflow-specific data lives in `meta` or in documented extension keys so a definition stays readable by XState tooling.
 2. **Data, not code.** The server can only *reference* behaviour the host app registered. No URLs or scripts execute. Guard expressions (§3.9) only compare values the flow already holds: no loops, functions, side effects or I/O, and their size is capped.
-3. **Deterministic.** Given the same definition, registry, snapshot and event, the engine always produces the same result (run-to-completion, one event at a time).
+3. **Deterministic.** Given the same definition, registry, store values (§5.9), snapshot and event, the engine always produces the same result (run-to-completion, one event at a time).
 4. **JSON-only state.** Context is a JSON value tree (`null`, `bool`, `num`, `String`, `List`, `Map<String, Object?>`). Paths use **JSON Pointer (RFC 6901)**.
 5. **Instance-scoped.** No singletons or global registries. Every engine gets its own registry.
-6. **Fail loudly at load, never at runtime.** Every reference (target, guard, action, service, subflow) is checked when the engine is constructed.
+6. **Fail loudly at load, never at runtime.** Every reference (target, guard, action, service, subflow, store) is checked when the engine is constructed.
 
 ---
 
@@ -185,13 +185,23 @@ A reference is a string (name) or `{ "type": name, "params": object }`. Params a
 
 ### 3.6 Built-in actions
 
-Built-ins live under reserved names. They are the **only** way to change context.
+Built-ins live under reserved names. They are the **only** way to change context, or a store (§5.9).
 
 | Name | Params | Effect |
 |---|---|---|
 | `assign` | `path` (pointer into context, required) + exactly one of `value` (JSON literal) or `from` (pointer into the **scope**, §3.8) | Sets the value. Creates intermediate objects. |
 | `unset` | `path` | Removes the value at the path (no-op if missing). |
 | `increment` | `path`, `by` (num, default 1) | Numeric add. Error if the existing value is not a number or null. |
+
+Each also takes an optional `store` (a store name, `^[a-zA-Z][a-zA-Z0-9_]*$`): `path` is
+then a pointer into that store instead of context (§5.9):
+
+```json
+{ "type": "assign", "params": { "store": "cart", "path": "/items", "from": "/event/output/items" } }
+```
+
+Any other param is `builtin_params` (0.9; older engines ignored unknown params, so an 0.8
+engine writes a store-writing action into context instead).
 
 ### 3.7 Invoke
 
@@ -246,11 +256,12 @@ construction (§4.3), the way it would call a service:
 All `from` / `input` / `output` pointers resolve against one read-only object:
 
 ```json
-{ "context": { ... }, "event": { "type": "SUBMIT", "data": { ... }, "output": ..., "error": ... } }
+{ "context": { ... }, "event": { "type": "SUBMIT", "data": { ... }, "output": ..., "error": ... }, "store": { "cart": { ... } } }
 ```
 
 - `/context/...` — current context (after earlier actions in the same step, see §5.2).
 - `/event/...` — the event being processed. In `entry` actions and `invoke.input` this is the event that caused the entry.
+- `/store/<name>/...` — the store `<name>` (§5.9), with earlier writes in the same step. A name that is not a store name is `invalid_pointer` at parse; a store the registry lacks is `unknown_store` at construction.
 - A pointer that resolves to nothing yields `null` (not an error). Malformed pointers are load-time errors.
 
 ### 3.9 Guard expressions
@@ -272,7 +283,7 @@ argument: `{"!": x}` ≡ `{"!": [x]}`. Expressions are evaluated against the sco
 
 | Operator | Arguments | Result |
 |---|---|---|
-| `var` | 1 dot path | The value at the path, or `null`. Paths start with `context` or `event`, e.g. `event.data.items.0`. A numeric segment indexes an array (no leading zeros). Reading through a string or number gives `null`. No default-value form. |
+| `var` | 1 dot path | The value at the path, or `null`. Paths start with `context`, `event` or `store.<name>` (§5.9), e.g. `event.data.items.0`. A numeric segment indexes an array (no leading zeros). Reading through a string or number gives `null`. No default-value form. |
 | `missing` | 1+ dot paths | The list of paths whose value is `null`, absent or `""`. |
 | `==`, `!=` | 2 | Equality. If either side is `null`: true only when both are. Otherwise both must be booleans, both numbers or both strings. `1 == 1.0`. |
 | `<`, `<=` | 2 or 3 | `a < b`, or `a < b && b < c` (between). |
@@ -285,7 +296,7 @@ argument: `{"!": x}` ≡ `{"!": [x]}`. Expressions are evaluated against the sco
 **At load** (`FlowDefinition.parse`), with the guard's path:
 
 - An unknown operator: `unknown_operator`. A wrong argument count: `invalid_arity`.
-- A `var` / `missing` argument that is not a dot path rooted at `context` or `event`: `invalid_pointer`.
+- A `var` / `missing` argument that is not a dot path rooted at `context`, `event` or `store.<name>`: `invalid_pointer`. In a form rule (§3.10), a path into a store is `invalid_pointer` too, so a form checks the same way with or without an engine.
 - An object with zero or several keys: `invalid_value`.
 - Literal types that can never work, e.g. `{"<": [{"var": "context.age"}, true]}`, or a
   guard whose result is not a boolean (such as a bare `missing`): `type_mismatch`.
@@ -454,6 +465,8 @@ definition.metaOf(state);   // a state's meta
 definition.formOf(state);   // a state's FlowForm, or null (§3.10)
 definition.pathOf(state);   // [outermost section, ..., state] (§3.11)
 definition.parentOf(state); // the containing compound state, or null
+definition.stores;          // stores this flow names, not its subflows (§5.9)
+definition.writtenStores;   // the ones among them it writes
 
 final class FlowForm {
   String get event;
@@ -485,7 +498,18 @@ final class FlowRegistry {
     Map<String, FlowGuard> guards = const {},
     Map<String, FlowAction> actions = const {},
     Map<String, FlowService> services = const {},
+    Map<String, FlowStore> stores = const {},   // §5.9
   });
+}
+
+/// A JSON object the app owns and flows share (§5.9). Several engines and
+/// registries may hold the same store.
+final class FlowStore {
+  FlowStore(JsonMap initial, {bool writable = true}); // ArgumentError if not JSON
+  final bool writable;            // false: a flow that writes it fails to load
+  JsonMap get value;              // unmodifiable deep copy
+  Stream<JsonMap> get changes;    // once per change: each set, each macrostep that wrote it
+  void set(JsonMap value);        // replaces the value with a copy; flows that read it react
 }
 
 final class GuardArgs   { final JsonMap context; final FlowEvent event; final JsonMap params; }
@@ -510,7 +534,8 @@ final class FlowEngine {
   /// Validates every guard/action/service name against [registry], and every
   /// subflow (§3.7) reachable from [definition] against [flows], recursively.
   /// Throws [FlowDefinitionException] (codes: unknown_guard, unknown_action,
-  /// unknown_service, unknown_flow, flow_cycle); a subflow's issues have its own
+  /// unknown_service, unknown_flow, flow_cycle, unknown_store, read_only_store);
+  /// a subflow's issues have its own
   /// paths and name it in the message. [ArgumentError] if two flows share an id.
   /// [now] is the clock for delayed transitions (§3.12); default: system clock, UTC.
   FlowEngine(FlowDefinition definition, {required FlowRegistry registry, FlowObserver? observer,
@@ -644,6 +669,7 @@ a state exited again in the same macrostep cancels them, so it ends with none.
 ### 5.4 Eventless transitions
 - Checked on entry, and again after every internal transition (its actions may have changed context): the leaf's `always` first, then each containing compound state's, innermost first. The `always` of a state is its source.
 - First passing candidate wins. If none pass, the state stays (`always` is not an error).
+- Checked again after a store a flow reads changes (§5.9).
 - **Loop limit:** more than 100 `always` and `onDone` transitions in one macrostep ⇒ status `error`, code `always_loop`.
 - A state left through an `always` or `onDone` transition is **not** pushed to history, so decision states and finished sections are invisible to BACK.
 
@@ -692,7 +718,7 @@ a state exited again in the same macrostep cancels them, so it ends with none.
 | Situation | When | Result |
 |---|---|---|
 | Malformed JSON shape, unknown target, bad pointer, bad names | `parse` | `FlowDefinitionException` |
-| Unknown guard/action/service name, unknown subflow, a flow that runs itself | `FlowEngine(...)` | `FlowDefinitionException` |
+| Unknown guard/action/service name, unknown subflow, a flow that runs itself, an unknown or read-only store | `FlowEngine(...)` | `FlowDefinitionException` |
 | A subflow fails without `onError` | runtime | the parent's status `error`, with the subflow's error |
 | Guard throws | runtime | treated as `false`, `onError` with code `guard_failed` |
 | Guard expression meets a value of the wrong type | runtime | treated as `false`, `onError` with code `expression_failed` |
@@ -701,9 +727,9 @@ a state exited again in the same macrostep cancels them, so it ends with none.
 | Named action throws | runtime | remaining actions still run, `onError` with code `action_failed` |
 | Service returns a non-JSON value | runtime | handled as a service error with code `invalid_output` |
 | Service throws something other than `FlowServiceException` | runtime | service error with code `unknown` |
-| `assign`/`increment`/form `bind` type conflict (e.g. path through a string, increment a string) | runtime | status `error`, code `assign_conflict` |
+| `assign`/`increment`/form `bind` type conflict (e.g. path through a string, increment a string), in context or a store | runtime | status `error`, code `assign_conflict` |
 | Service fails without `onError` | runtime | status `error` |
-| `always` loop > 100 | runtime | status `error`, code `always_loop` |
+| `always` loop > 100, or engines changing a store back and forth (§5.9) | runtime | status `error`, code `always_loop` |
 | Snapshot id/version mismatch, or a state or history entry that is not a leaf of the definition, at any subflow level | `restore` | `FlowRestoreException` |
 
 Once status is `done` or `error`, `send` is ignored and reported via `onUnhandled`.
@@ -730,6 +756,45 @@ Once status is `done` or `error`, `send` is ignored and reported via `onUnhandle
    a delay the state does not have, is a `FlowRestoreException`.
 7. **`settled`** does not wait for timers.
 
+### 5.9 Stores
+A **store** is a JSON object the app owns, registered by name in `FlowRegistry.stores`.
+It outlives any flow, and several engines and the app's own widgets can share it. A flow
+reads a store anywhere it reads context (§3.8, §3.9) and writes it only with the built-ins
+and their `store` param (§3.6), and only if it is writable.
+
+1. **Load.** A flow **names** a store when a pointer, `var` / `missing` path or `store`
+   param in it names that store. Every store a flow names, or any subflow it may run, must
+   be in the registry (`unknown_store`), and every store it writes must be writable
+   (`read_only_store`), checked when the engine is constructed, at the naming path.
+2. **Writes** apply at once: later actions in the same macrostep see them (§5.2 step 5).
+   A write through a non-container is `assign_conflict`, as for context.
+3. **Same macrostep.** At the end of a macrostep in which the engine wrote a store, it
+   checks eventless transitions (§5.4) again at every running flow, deepest first, then
+   each invoking state's flow up to the root. At each flow the leaf's `always` is checked
+   first, then each containing compound state's. The first passing candidate is taken as
+   an `always` transition from the state that declares it, and checking stops; it starts
+   again only if that transition writes a store. This counts toward the loop limit. The
+   macrostep emits one snapshot.
+4. **Other changes.** When a store changes through `FlowStore.set` or another engine's
+   macrostep, every other active engine that names it queues an internal step,
+   `sdflow.store.<name>`, which runs the check of rule 3. It is never `onUnhandled` and it
+   **always emits a snapshot**, even when no transition is taken, so views showing the
+   store redraw. An engine never reacts to its own writes a second time. An engine whose
+   check takes a transition that writes a store again more than 100 times for changes
+   that one call into sdflow set off (engines changing a store back and forth) fails
+   with `always_loop`.
+5. **Notifications** (`FlowStore.changes`, rule 4) go out once per macrostep that wrote a
+   store, after that macrostep's snapshot, never during it, and for every store it wrote
+   before any engine reacts. A `set` called from inside sdflow (an action, a guard or an
+   observer) takes effect once the current macrostep, and the changes it set off, are
+   done, so it comes after any built-in write in that step. Changes and the steps they
+   cause run one after another, in order, never nested. (An action that calls another
+   engine's `send` runs that engine's macrostep at once, as before stores, and sees its
+   writes.)
+6. **Snapshots** do not hold stores: the app saves them. After a restore, an engine that
+   names a store queues one `sdflow.restore` step that runs the check of rule 3, since
+   the store may have changed while the flow was saved.
+
 ---
 
 ## 6. Validation rules (load time)
@@ -747,10 +812,10 @@ Each rule has a stable `code`. That makes them part of the public contract and t
 | `reserved_event` | Author uses `sdflow.*` as an event name |
 | `unknown_initial` | The top-level `initial` is not a top-level state, or a compound state's `initial` is not one of its children |
 | `unknown_target` | A transition target is not a state key |
-| `invalid_pointer` | Not a valid RFC 6901 pointer, or wrong root (`/context` or `/event`) |
+| `invalid_pointer` | Not a valid RFC 6901 pointer, or wrong root (`/context`, `/event` or `/store/<name>`); a form rule reading a store |
 | `final_has_transitions` | A final state has `on`, `always`, `after`, `invoke` or `states` |
 | `output_on_non_final` | `output` set on an atomic state |
-| `builtin_params` | A built-in action has missing or invalid params |
+| `builtin_params` | A built-in action has missing, invalid or unknown params |
 | `unknown_operator` | A guard expression uses an operator outside §3.9 |
 | `invalid_arity` | A guard expression operator has the wrong number of arguments |
 | `type_mismatch` | A guard expression can never type-check, or does not produce a boolean |
@@ -764,6 +829,8 @@ Each rule has a stable `code`. That makes them part of the public contract and t
 | `unknown_guard` / `unknown_action` / `unknown_service` | Engine construction only |
 | `unknown_flow` | Engine construction only: an `invoke.flow` names a flow not given to the engine |
 | `flow_cycle` | Engine construction only: a flow runs itself through a chain of subflows, reported where the chain closes |
+| `unknown_store` | Engine construction only: a flow names a store the registry lacks (§5.9) |
+| `read_only_store` | Engine construction only: a flow writes a store registered with `writable: false` |
 
 ---
 
@@ -789,6 +856,11 @@ Location: `conformance/` at repo root, **language-neutral JSON**, so ports (Type
 - `flows` lists the definitions the flow may run as subflows (§3.7). An expect's `child` is
   itself an expect (snapshot keys only) checked against the running subflow's snapshot,
   recursively; `"child": null` asserts that none runs.
+- `stores` gives the stores (§5.9) by name: `{"value": {...}}`, writable, or
+  `{"value": {...}, "writable": false}`. Without it, every store the flows name is
+  registered writable and empty. A `{"setStore": {"cart": {...}}}` step does what the
+  app's `FlowStore.set` does, and an expect's `stores` asserts the value of each store it
+  names.
 - Target for v0.1: **at least one fixture for every normative rule in §5 and every code in §6.**
 
 ---
@@ -834,6 +906,7 @@ Runtime dependencies of `sdflow`: **none**. Dev: `test`, `lints`.
 - [x] A2UI screens (§12): every rule covered by a widget test against the basic catalog; the example runs end to end (0.6)
 - [x] Command line (§13): every conformance fixture passes through `sdflow simulate`; both diagram formats render in Mermaid 11 and Graphviz (0.7)
 - [x] Subflows (§3.7): every rule added to §5.2, §5.5 and §5.6 and every new load code covered by a fixture or unit test; restore and observers by unit tests; pages and A2UI surfaces by widget tests (0.8)
+- [x] Stores (§5.9): every rule and every new load code covered by a fixture or unit test; several engines, restore and dispose by unit tests; views and A2UI surfaces by widget tests (0.9)
 
 ---
 
@@ -854,6 +927,7 @@ Runtime dependencies of `sdflow`: **none**. Dev: `test`, `lints`.
 | D11 | A2UI screens | A step's screen can be A2UI 1.0 JSON in `meta.a2ui`; actions become events, the flow's state is in the screen's data model under `/sdflow` (§12), shipped in 0.6. Stac waits for Stac 2.0. See [RFC 0005](docs/rfcs/0005-a2ui-adapter.md) |
 | D12 | Command line | A separate `sdflow_cli` package installs `sdflow validate`, `simulate` and `graph`, so `sdflow` keeps no runtime dependencies. Scenarios are conformance fixtures; an app manifest lets a backend check flows against each app version (§13), shipped in 0.7. See [RFC 0006](docs/rfcs/0006-cli.md) |
 | D13 | Subflows | `invoke.flow` runs another flow as a child with its own context, input and output; events and BACK reach the deepest flow first and bubble up; one back stack and one nested snapshot (§3.7), shipped in 0.8. Cycles are rejected at load. See [RFC 0007](docs/rfcs/0007-subflows.md) |
+| D14 | Stores | App-owned JSON objects named in the registry, read through `/store/<name>`, written only by built-ins and only if writable; a change re-checks `always` in every engine that names the store; not in snapshots (§5.9), shipped in 0.9. See [RFC 0008](docs/rfcs/0008-stores.md) |
 
 ---
 
@@ -890,6 +964,7 @@ final class FlowStep {            // what a view sees; also FlowStep.of(context)
   List<String> get path;          // sections this state is in, outermost first, then the state
   List<FlowTimer> get timers;     // running timers of this state and its sections, while current
   bool get canGoBack;
+  JsonMap? store(String name);    // a store's current value (§5.9), or null if the registry lacks it
   FlowForm? get form;             // this state's form (§3.10), or null
   JsonMap get initialValues;      // prefill: bound fields' current context values
   Map<String, FieldError> get formErrors; // empty unless this state is current
@@ -985,6 +1060,7 @@ While its state is current, the renderer keeps `/sdflow` in the screen's data mo
 | `/sdflow/context` | `snapshot.context` |
 | `/sdflow/errors/<field>` | `{code, message?}` for each entry of `snapshot.formErrors` |
 | `/sdflow/canGoBack` | `canGoBack` |
+| `/sdflow/stores/<name>` | each store the step's flow names (§5.9), e.g. a cart count |
 
 Components bind to these to show the flow's state, e.g. a `Text` bound to
 `/sdflow/errors/phone/message`. The rest of the data model belongs to the screen; a value a
@@ -1031,13 +1107,16 @@ count only with `--strict`), and `64` for a bad command line.
 What one app version provides:
 
 ```json
-{ "guards": ["isNewUser"], "actions": ["track"], "services": ["sendCode"], "views": ["text_input", "loading"] }
+{ "guards": ["isNewUser"], "actions": ["track"], "services": ["sendCode"], "views": ["text_input", "loading"],
+  "stores": { "cart": "write", "session": "read" } }
 ```
 
 - Every key is optional; a missing key is not checked. Other keys are an error.
 - A guard, action or service the flow references but the manifest lacks is reported with
   the code and path the engine uses when it is constructed (`unknown_guard`,
   `unknown_action`, `unknown_service`). Built-in actions (§3.6) are never required.
+- A store the flow names but `stores` lacks is `unknown_store`; a `"read"` store the flow
+  writes is `read_only_store` (§5.9).
 - A `meta.view` the manifest lacks is `unknown_view` at `<state>/meta/view`. The engine
   never reports it, because views belong to the renderer (§3.3).
 
