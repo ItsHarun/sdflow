@@ -1,7 +1,7 @@
 # sdflow — Core Specification
 
 > `sdflow` = "server-driven flow".
-> Status: **v0.7** (command line, §13; A2UI screens, §12; delayed transitions, §3.12; nested states, §3.11; forms, §3.10; guard expressions, §3.9) · Packages: `sdflow` (pure Dart, zero dependencies), `sdflow_flutter` (§11), `sdflow_a2ui` (§12) and `sdflow_cli` (§13) · Dart SDK `^3.6.0` (`sdflow_a2ui`: 3.13)
+> Status: **v0.8** (subflows, §3.7; command line, §13; A2UI screens, §12; delayed transitions, §3.12; nested states, §3.11; forms, §3.10; guard expressions, §3.9) · Packages: `sdflow` (pure Dart, zero dependencies), `sdflow_flutter` (§11), `sdflow_a2ui` (§12) and `sdflow_cli` (§13) · Dart SDK `^3.6.0` (`sdflow_a2ui`: 3.13)
 
 ---
 
@@ -40,6 +40,8 @@ v0.1 is the **pure-Dart engine only**: no Flutter, no rendering. It must be usab
 | A2UI screens (`sdflow_a2ui`) | ✅ 0.6 (§12) |
 | Stac adapter | After Stac 2.0 is stable |
 | CLI (`validate`, `simulate`, graph export) | ✅ 0.7 (§13) |
+| Subflows: a flow running another flow | ✅ 0.8 (§3.7) |
+| State shared by flows (a cart, a session) | Later |
 
 ---
 
@@ -50,7 +52,7 @@ v0.1 is the **pure-Dart engine only**: no Flutter, no rendering. It must be usab
 3. **Deterministic.** Given the same definition, registry, snapshot and event, the engine always produces the same result (run-to-completion, one event at a time).
 4. **JSON-only state.** Context is a JSON value tree (`null`, `bool`, `num`, `String`, `List`, `Map<String, Object?>`). Paths use **JSON Pointer (RFC 6901)**.
 5. **Instance-scoped.** No singletons or global registries. Every engine gets its own registry.
-6. **Fail loudly at load, never at runtime.** Every reference (target, guard, action, service) is checked when the engine is constructed.
+6. **Fail loudly at load, never at runtime.** Every reference (target, guard, action, service, subflow) is checked when the engine is constructed.
 
 ---
 
@@ -145,8 +147,8 @@ Unknown top-level keys are **errors** (catches typos); unknown keys inside `meta
 | `always` | transition(s) | Eventless transitions, checked on entry (§5.4). |
 | `after` | map delay → transition(s) | Delayed transitions (§3.12). Not on final states. |
 | `entry` / `exit` | action(s) | Run on entering / leaving. |
-| `invoke` | invoke | Async service started on entry (§5.5). Max one per state. Atomic states only. |
-| `form` | form | Fields checked when the form's event arrives (§3.10). Atomic states only. |
+| `invoke` | invoke | Async service, or another flow, started on entry (§3.7, §5.5). Max one per state. Atomic states only. |
+| `form` | form | Fields checked when the form's event arrives (§3.10). Atomic states only, and not with `invoke.flow`. |
 | `meta` | object | Free-form for renderers. Reserved keys: `view` (string), `history` (bool, default `true`: record this state for BACK), `back` (bool, default `true`: allow BACK while in this state). On a compound state, a `false` `history` or `back` applies to every state inside it. |
 | `output` | JSON Pointer | **Final states only.** The flow's output (top-level final), or the `/event/output` of the parent's `onDone` (nested final). |
 
@@ -205,11 +207,39 @@ Built-ins live under reserved names. They are the **only** way to change context
 
 | Key | Meaning |
 |---|---|
-| `src` | Registered service name. Required. |
-| `id` | Optional. Default `"<stateKey>.<src>"`. Used in observer events. |
+| `src` | Registered service name. Exactly one of `src` and `flow`. |
+| `flow` | The `id` of another flow given to the engine, run as a **subflow** (below). |
+| `id` | Optional. Default `"<stateKey>.<src>"` or `"<stateKey>.<flow>"`. Used in observer events. |
 | `input` | Map of key → **pointer into scope** or `{ "value": literal }`. Resolved on entry. |
-| `onDone` | Transition(s). `/event/output` holds the service result. |
+| `onDone` | Transition(s). `/event/output` holds the service result, or the subflow's `output`. |
 | `onError` | Transition(s). `/event/error` holds `{ "code": string, "message": string, "data": any }`. |
+
+**Subflows.** With `flow`, entering the state runs another flow, given to the engine at
+construction (§4.3), the way it would call a service:
+
+```json
+"address": {
+  "invoke": {
+    "flow": "add_address",
+    "input": { "postcode": "/context/postcode" },
+    "onDone": { "target": "payment", "actions": { "type": "assign", "params": { "path": "/address", "from": "/event/output" } } },
+    "onError": { "target": "cart" }
+  },
+  "on": { "CANCEL_CHECKOUT": "cart" }
+}
+```
+
+- The subflow starts with the resolved `input` as its start input (§5.1). It sees only its
+  own context; the parent sees only its `output`.
+- While it runs, its steps take the invoking state's place: events and BACK reach it first
+  (§5.2, §5.6), and renderers draw its states instead (§11.2). The invoking state can't
+  have a `form`, and its `meta.view` is drawn only if the subflow ends and no `onDone` or
+  `onError` candidate passes: the flow then stays in it with no subflow running, as after
+  a service (warning `unused_view`).
+- A subflow can run subflows. A flow that would run itself, through any chain, is rejected
+  at load (`flow_cycle`), so nesting is bounded by the number of flows.
+- The server can only compose flows out of what the app registered: a subflow's guards,
+  actions and services are checked against the same registry.
 
 ### 3.8 Scope (what pointers can read)
 
@@ -477,16 +507,22 @@ final class FlowServiceException implements Exception {
 
 ```dart
 final class FlowEngine {
-  /// Validates every guard/action/service name against [registry].
-  /// Throws [FlowDefinitionException] (codes: unknown_guard, unknown_action, unknown_service).
+  /// Validates every guard/action/service name against [registry], and every
+  /// subflow (§3.7) reachable from [definition] against [flows], recursively.
+  /// Throws [FlowDefinitionException] (codes: unknown_guard, unknown_action,
+  /// unknown_service, unknown_flow, flow_cycle); a subflow's issues have its own
+  /// paths and name it in the message. [ArgumentError] if two flows share an id.
   /// [now] is the clock for delayed transitions (§3.12); default: system clock, UTC.
   FlowEngine(FlowDefinition definition, {required FlowRegistry registry, FlowObserver? observer,
-      DateTime Function() now});
+      DateTime Function() now, Iterable<FlowDefinition> flows = const []});
 
-  /// Rebuilds an engine from a snapshot. Throws [FlowRestoreException] if
-  /// snapshot.flowId/flowVersion do not match [definition].
+  /// Rebuilds an engine, and any running subflow, from a snapshot. Throws
+  /// [FlowRestoreException] if a level's flowId/flowVersion do not match its definition.
   factory FlowEngine.restore(FlowDefinition definition, FlowSnapshot snapshot,
-      {required FlowRegistry registry, FlowObserver? observer, DateTime Function() now});
+      {required FlowRegistry registry, FlowObserver? observer, DateTime Function() now,
+      Iterable<FlowDefinition> flows = const []});
+
+  final Map<String, FlowDefinition> flows;  // the subflows it may run, by id
 
   /// Enters the initial state. [input] is deep-merged over definition.context.
   /// StateError if already started.
@@ -502,7 +538,7 @@ final class FlowEngine {
 
   FlowSnapshot get snapshot;            // current, immutable
   Stream<FlowSnapshot> get changes;     // broadcast; emits after each completed macrostep
-  Future<void> get settled;             // completes when no invoke is in flight (does not wait for timers)
+  Future<void> get settled;             // completes when no invoke is in flight, in any subflow either (does not wait for timers)
 
   void dispose();                       // cancels in-flight invokes, closes [changes]
 }
@@ -533,6 +569,7 @@ final class FlowSnapshot {
   final JsonMap? meta;            // current state's meta, for renderers
   final Map<String, FieldError> formErrors; // last rejected submit (§3.10), else empty
   final List<FlowTimer> timers;   // running delayed transitions (§3.12), in firing order
+  final FlowSnapshot? child;      // the running subflow's snapshot (§3.7), recursively; JSON key "child", omitted when null
 
   JsonMap toJson();
   factory FlowSnapshot.fromJson(JsonMap json);
@@ -556,6 +593,9 @@ abstract class FlowObserver {
   void onError(FlowErrorInfo error) {}      // guard/action threw, loop limit, etc.
   void onFormInvalid(String state, Map<String, FieldError> errors) {}
   void onDone(Object? output) {}
+  FlowObserver child(String invokeId, String flowId) => this;   // receives a subflow's notifications
+  void onSubflowStart(String invokeId, String flowId, JsonMap input) {}
+  void onSubflowEnd(String invokeId, {Object? output, FlowErrorInfo? error}) {} // not for a cancelled subflow
 }
 ```
 
@@ -581,6 +621,13 @@ For event `E` with active leaf `L`:
 5. Actions run **in declared order**. Each `assign` is visible to later actions in the same step.
 6. Emit one snapshot on `changes`.
 
+**With a running subflow** (§3.7), `E` goes to the deepest running flow first and is
+processed there by steps 0–5. If no level of that flow takes it, it **bubbles** to the
+flow above, starting at its invoking state, and so on to the root. Only if no flow takes it
+is `onUnhandled` called, once, by the flow where it started. A rejected form submit stops in
+the flow that has the form. Timers and service results go to the flow that started them.
+Each macrostep emits one snapshot of the root, whichever flow changed.
+
 ### 5.3 Entering a state `T` (with triggering event `E`)
 The states entered are those from below the domain (§5.2) down to `T`, then, while the
 last one is compound, its `initial` child. The last one, `L`, is a leaf.
@@ -589,7 +636,7 @@ last one is compound, its `initial` child. The last one, `L`, is a leaf.
 3. If `L` is a top-level `final` state: status → `done`, output = resolve(`L.output`), `onDone`. Stop processing further queued events.
 4. If `L` is a `final` child of compound state `P`: select from `P.onDone` (guards apply) with event `sdflow.done.state.P`, whose `/event/output` is resolve(`L.output`). If one passes, take it as an eventless transition from `P` (§5.4) and stop. Otherwise go to step 5; the flow stays in `L`, and events still bubble to `P` and above.
 5. Evaluate eventless transitions (§5.4). If one is taken, `L.invoke` does **not** start.
-6. Else if `L.invoke`: resolve input, start the service (§5.5).
+6. Else if `L.invoke`: resolve input, start the service or subflow (§5.5).
 
 Timers (§5.8) start for each entered state in step 2's order, after its entry actions;
 a state exited again in the same macrostep cancels them, so it ends with none.
@@ -607,6 +654,22 @@ a state exited again in the same macrostep cancels them, so it ends with none.
 - `onError` missing and the service fails ⇒ status `error`, `onError` observer call. The flow does not crash the app.
 - On **restore** into a state that has an invoke, the invoke **restarts**. Services must be idempotent or check context; this is documented as a host-app responsibility.
 
+**Subflows** (§3.7) follow the same rules, with these differences:
+- The subflow is entered at once, inside the parent's macrostep (§5.1 with the resolved
+  input). When it reaches a top-level `final` state or fails, the parent selects from
+  `onDone` with `sdflow.done.<invokeId>` (`/event/output` is the subflow's output) or from
+  `onError` with `sdflow.error.<invokeId>`, **in the same macrostep**, so no snapshot shows a
+  finished subflow. This counts toward the loop limit (§5.4). A subflow that ends while
+  starting moves the parent on before `start` or the triggering `send` returns.
+- Leaving the invoking state for any reason (a parent timer, an event the parent takes,
+  BACK out of the subflow) stops the subflow: its services are cancelled and its timers
+  discarded. The invoking state's own timers keep running while the subflow does.
+- On restore, the subflow is rebuilt from `snapshot.child` with its timers, and its own
+  invoke restarts. An invoking state saved without a `child` starts the subflow again; a
+  subflow that ends while it is restored moves its parent on (§5.3). A `child` that is not
+  active, or under a state that does not run a flow, is a `FlowRestoreException`, and a
+  rejected restore leaves nothing running.
+
 ### 5.6 History and BACK
 - A **history push** happens when leaving leaf `S` for a different leaf through an external event transition, unless `meta.history == false` on `S` or any compound state containing it (use it for transient loading states), or the transition is an `always` or `onDone` transition.
 - **Stack truncation:** when entering a state `T` that is already in history, history is cut to the entries before `T`'s last occurrence. This keeps history a clean stack: `phone → otp → RESEND → sendingOtp → otp` leaves history `[phone]`, so BACK goes to `phone`, not to `otp` again.
@@ -615,13 +678,22 @@ a state exited again in the same macrostep cancels them, so it ends with none.
   2. Else, if `meta.back == false` on the leaf or any compound state containing it, or history is empty: unhandled.
   3. Else: pop the last history entry `H` and transition from the leaf to `H` (§5.2 steps 3–4 with the leaf as source, then §5.3). Exit/entry actions run for the sections in between. **Context is not rolled back.** No history push for this transition.
 - `canGoBack` is true exactly when step 1 (`on.BACK` defined; guards not evaluated) or step 3 would apply.
+- **With a running subflow** (§3.7), BACK goes to the deepest running flow first, which
+  applies the steps above with two changes: if it defines `on.BACK`, BACK stops there even
+  when no guard passes; and if history is empty while BACK is allowed, BACK bubbles to the
+  flow above, as if sent from its invoking state, which may leave the subflow. `meta.back:
+  false` in the subflow keeps the user in it. `canGoBack` follows the same order.
+- The invoking state is an ordinary leaf of the parent's history. BACK into it after the
+  subflow finished enters it again, starting the subflow afresh at its `initial` state
+  with the input resolved again.
 
 ### 5.7 Errors summary
 
 | Situation | When | Result |
 |---|---|---|
 | Malformed JSON shape, unknown target, bad pointer, bad names | `parse` | `FlowDefinitionException` |
-| Unknown guard/action/service name | `FlowEngine(...)` | `FlowDefinitionException` |
+| Unknown guard/action/service name, unknown subflow, a flow that runs itself | `FlowEngine(...)` | `FlowDefinitionException` |
+| A subflow fails without `onError` | runtime | the parent's status `error`, with the subflow's error |
 | Guard throws | runtime | treated as `false`, `onError` with code `guard_failed` |
 | Guard expression meets a value of the wrong type | runtime | treated as `false`, `onError` with code `expression_failed` |
 | Form fails its checks (§3.10) | runtime | no transition, `formErrors` set, `onFormInvalid` |
@@ -632,7 +704,7 @@ a state exited again in the same macrostep cancels them, so it ends with none.
 | `assign`/`increment`/form `bind` type conflict (e.g. path through a string, increment a string) | runtime | status `error`, code `assign_conflict` |
 | Service fails without `onError` | runtime | status `error` |
 | `always` loop > 100 | runtime | status `error`, code `always_loop` |
-| Snapshot id/version mismatch, or a state or history entry that is not a leaf of the definition | `restore` | `FlowRestoreException` |
+| Snapshot id/version mismatch, or a state or history entry that is not a leaf of the definition, at any subflow level | `restore` | `FlowRestoreException` |
 
 Once status is `done` or `error`, `send` is ignored and reported via `onUnhandled`.
 
@@ -667,7 +739,7 @@ Each rule has a stable `code`. That makes them part of the public contract and t
 | Code | Rule |
 |---|---|
 | `unsupported_version` | `sdflow` ≠ 1 |
-| `invalid_value` | Wrong JSON type, or a value outside the allowed set (e.g. `type: "middle"`, an `after` delay of `"0"` or `"1s"`). Forms: a keyword for another field type, `minimum` > `maximum`, a rule naming an unknown field, `form` on a final state. Nesting: `type: "atomic"` with `states`, `invoke` or `form` on a compound state, `initial` or `onDone` on a non-compound state |
+| `invalid_value` | Wrong JSON type, or a value outside the allowed set (e.g. `type: "middle"`, an `after` delay of `"0"` or `"1s"`). Forms: a keyword for another field type, `minimum` > `maximum`, a rule naming an unknown field, `form` on a final state. Nesting: `type: "atomic"` with `states`, `invoke` or `form` on a compound state, `initial` or `onDone` on a non-compound state. Subflows: an invoke with both `src` and `flow`, a `form` on a state that runs a flow |
 | `missing_field` | A required key is absent (including `initial` on a compound state) |
 | `duplicate_state` | A state key is used more than once, at any depth |
 | `unknown_field` | Unknown key outside `meta` / `params` (including unknown field keywords and `messages` codes) |
@@ -686,9 +758,12 @@ Each rule has a stable `code`. That makes them part of the public contract and t
 | `invalid_pattern` | A form field's `pattern` is not a valid regular expression |
 | `unhandled_form_event` | **Warning**: a state's `form.event` has no `on` entry in that state or any compound state containing it |
 | `unhandled_done` | **Warning**: a compound state has a `final` child but no `onDone` |
+| `unused_view` | **Warning**: a state that runs a subflow has a `meta.view`, which is drawn only if the subflow ends with no transition taken (§3.7) |
 | `unreachable_state` | **Warning** (reported in `definition.warnings`, not thrown) |
 | `no_final_state` | **Warning** |
 | `unknown_guard` / `unknown_action` / `unknown_service` | Engine construction only |
+| `unknown_flow` | Engine construction only: an `invoke.flow` names a flow not given to the engine |
+| `flow_cycle` | Engine construction only: a flow runs itself through a chain of subflows, reported where the chain closes |
 
 ---
 
@@ -711,6 +786,9 @@ Location: `conformance/` at repo root, **language-neutral JSON**, so ports (Type
 - `registry` uses **stub semantics**: a guard maps to a fixed bool, a service maps to `{ "resolve": json }` or `{ "reject": { "code": "..." } }`, and actions are recorded calls.
 - An expect can assert `state`, `status`, `context` (deep equal), `history`, `output`, `formErrors`, `timers`, `actionsCalled` (ordered names) or `issues` (for definitions that should fail validation, by `code` + `path`).
 - Fixtures run on a **virtual clock**: an `{"advance": ms}` step moves it forward, firing due timers in order.
+- `flows` lists the definitions the flow may run as subflows (§3.7). An expect's `child` is
+  itself an expect (snapshot keys only) checked against the running subflow's snapshot,
+  recursively; `"child": null` asserts that none runs.
 - Target for v0.1: **at least one fixture for every normative rule in §5 and every code in §6.**
 
 ---
@@ -755,6 +833,7 @@ Runtime dependencies of `sdflow`: **none**. Dev: `test`, `lints`.
 - [x] Delayed transitions (§3.12): every rule in §5.8 and every new load code covered by a fixture or unit test (0.5)
 - [x] A2UI screens (§12): every rule covered by a widget test against the basic catalog; the example runs end to end (0.6)
 - [x] Command line (§13): every conformance fixture passes through `sdflow simulate`; both diagram formats render in Mermaid 11 and Graphviz (0.7)
+- [x] Subflows (§3.7): every rule added to §5.2, §5.5 and §5.6 and every new load code covered by a fixture or unit test; restore and observers by unit tests; pages and A2UI surfaces by widget tests (0.8)
 
 ---
 
@@ -774,6 +853,7 @@ Runtime dependencies of `sdflow`: **none**. Dev: `test`, `lints`.
 | D10 | Delayed transitions | `after` with literal millisecond delays; snapshots keep due times so deadlines survive a restart (§3.12), shipped in 0.5. See [RFC 0004](docs/rfcs/0004-delayed-transitions.md) |
 | D11 | A2UI screens | A step's screen can be A2UI 1.0 JSON in `meta.a2ui`; actions become events, the flow's state is in the screen's data model under `/sdflow` (§12), shipped in 0.6. Stac waits for Stac 2.0. See [RFC 0005](docs/rfcs/0005-a2ui-adapter.md) |
 | D12 | Command line | A separate `sdflow_cli` package installs `sdflow validate`, `simulate` and `graph`, so `sdflow` keeps no runtime dependencies. Scenarios are conformance fixtures; an app manifest lets a backend check flows against each app version (§13), shipped in 0.7. See [RFC 0006](docs/rfcs/0006-cli.md) |
+| D13 | Subflows | `invoke.flow` runs another flow as a child with its own context, input and output; events and BACK reach the deepest flow first and bubble up; one back stack and one nested snapshot (§3.7), shipped in 0.8. Cycles are rejected at load. See [RFC 0007](docs/rfcs/0007-subflows.md) |
 
 ---
 
@@ -800,7 +880,10 @@ FlowNavigator(
 final class FlowStep {            // what a view sees; also FlowStep.of(context)
   FlowEngine get engine;
   String get state;               // the state this page renders
-  FlowSnapshot get snapshot;      // the latest snapshot
+  List<String> get flowPath;      // invoking states above it, outermost first (§3.7); empty in the root flow
+  String get id;                  // flowPath and state joined by "/", e.g. "address/pick"
+  FlowDefinition get definition;  // the flow this state belongs to
+  FlowSnapshot get snapshot;      // the latest snapshot of that flow
   bool get isCurrent;
   JsonMap get context;
   JsonMap get meta;               // this state's meta (not the current state's)
@@ -815,13 +898,19 @@ final class FlowStep {            // what a view sees; also FlowStep.of(context)
 }
 ```
 
-Core addition: `FlowDefinition.metaOf(String state)` returns a state's `meta`.
+Core additions: `FlowDefinition.metaOf(String state)` returns a state's `meta`;
+`flowOf(String state)` the flow it runs, if any; `leafOf(String state)` the leaf entered
+with it.
 
 ### 11.2 Rendering rules (normative)
 
 1. **Pages = `[...snapshot.history, snapshot.state]`.** One `Page` per leaf state, keyed
    by the state key (compound states have no page), so Flutter keeps widget state for steps still on the stack and animates
-   pushes and pops.
+   pushes and pops. While the current state runs a subflow (§3.7), the subflow's pages
+   take its place, recursively. Page keys and names are `FlowStep.id`, the path of state
+   keys from the root, so states named alike in two flows can't clash. A history entry
+   that runs a subflow is drawn as that subflow's first step, where BACK will land
+   (§5.6).
 2. **View lookup:** `meta.view` → `views[view]`. If the state has no `view`, or the name
    is not registered: `fallback`, else an `ErrorWidget` naming the state and view.
 3. **Back is owned by the engine.** The top page's `canPop` equals `engine.canGoBack`.
@@ -865,7 +954,8 @@ fields of an A2UI 1.0 `createSurface` message:
 | `dataModel` | object | The screen's initial data model. Default `{}` |
 | `catalogId` | string | The catalog the components come from. Default: the renderer's first catalog |
 
-The renderer supplies the surface id (the state key). The engine does not read `meta.a2ui`
+The renderer supplies the surface id (the step's id: the state key, or its path from the
+root inside a subflow, §11.2). The engine does not read `meta.a2ui`
 (§3.3: `meta` belongs to renderers), so it is checked when the screen is drawn: a screen
 the renderer can't create shows an error naming the state, like an unregistered view.
 Component ids follow A2UI's rules (UAX #31 identifiers: `send_label`, not `send-label`).
@@ -951,10 +1041,14 @@ What one app version provides:
 - A `meta.view` the manifest lacks is `unknown_view` at `<state>/meta/view`. The engine
   never reports it, because views belong to the renderer (§3.3).
 
+`validate` resolves each `invoke.flow` among the flow files given in the same run: a flow
+not among them is `unknown_flow`, and every `invoke.flow` on a cycle is `flow_cycle`, each
+at its own file's path. With `--app`, each file's names are checked in that file.
+
 ### 13.3 Scenarios
 
-A scenario is a conformance fixture (§7) with one addition: `definition` may be a string,
-the path of a flow file relative to the scenario. Unknown keys in a scenario, a step or
+A scenario is a conformance fixture (§7) with one addition: `definition`, and each entry
+of `flows`, may be a string, the path of a flow file relative to the scenario. Unknown keys in a scenario, a step or
 an `expect` fail the scenario, so a typo can't make it pass. A scenario with no `expect`
 still fails if the flow is invalid or the stubs miss a name it uses.
 
@@ -964,4 +1058,5 @@ Not normative. Mermaid (`stateDiagram-v2`, the default) renders on GitHub; `dot`
 Graphviz. Edges are labelled with the event, `always`, `after <delay>`, `done` or `error`,
 followed by a registered guard's name in brackets, or `[expression]` for an inline guard.
 Compound states are composite states (Mermaid) or clusters (Graphviz). An internal
-transition is a loop on its state.
+transition is a loop on its state. A state that runs a subflow is labelled with it, as in
+`address → add_address`; the subflow's own states are not drawn.

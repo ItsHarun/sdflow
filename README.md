@@ -89,6 +89,9 @@ navigation after payment, all from the server.
 - **Sections.** Group steps into nested states. A section declares shared transitions
   such as cancel once, and says where the flow goes when it finishes, so sections can be
   swapped without rewiring the rest of the flow.
+- **Flows made of flows.** A state can run another flow (`invoke.flow`) the way it calls
+  a service: input in, output out. Sign-in, address or payment is written once and reused
+  by every journey that needs it, with one back stack and one snapshot.
 - **Time in the flow.** Codes that expire, cooldowns and timeouts are part of the
   definition (`after`), and their deadlines survive an app restart.
 - **Screens in the flow, too.** With `sdflow_a2ui`, a step's screen can be A2UI JSON in
@@ -124,7 +127,8 @@ Flutter 3.47+, as `a2ui_flutter` does, and is tested on stable.
 | 0.5 ✅ | Delayed transitions |
 | 0.6 ✅ | A2UI screens (`sdflow_a2ui`) |
 | 0.7 ✅ | Command line (`sdflow_cli`): `validate`, `simulate`, `graph` |
-| Later | Stac adapter, once Stac 2.0 is stable |
+| 0.8 ✅ | Subflows: a flow runs another flow (`invoke.flow`) |
+| Later | State shared by flows (a cart, a session); an app shell with tabs (parallel states); Stac adapter, once Stac 2.0 is stable |
 
 ## Contributing
 
