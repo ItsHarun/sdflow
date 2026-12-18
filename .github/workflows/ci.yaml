@@ -53,6 +53,15 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+      # Test against this commit's sdflow and sdflow_flutter, not pub.dev's.
+      - run: |
+          cat > pubspec_overrides.yaml <<EOF
+          dependency_overrides:
+            sdflow:
+              path: $GITHUB_WORKSPACE/packages/sdflow
+            sdflow_flutter:
+              path: $GITHUB_WORKSPACE/packages/sdflow_flutter
+          EOF
       - run: flutter pub get
       - run: dart format --output=none --set-exit-if-changed .
       - run: flutter analyze --fatal-infos
