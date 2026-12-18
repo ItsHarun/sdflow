@@ -25,6 +25,17 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+      # Build from this commit's packages: on a version bump the release
+      # workflow publishes them only after CI, so pub.dev doesn't have them yet.
+      - run: |
+          cat > pubspec_overrides.yaml <<EOF
+          dependency_overrides:
+            sdflow:
+              path: $GITHUB_WORKSPACE/packages/sdflow
+            sdflow_flutter:
+              path: $GITHUB_WORKSPACE/packages/sdflow_flutter
+          EOF
+        working-directory: demo
       - run: flutter pub get
         working-directory: demo
       - run: flutter build web --release --base-href /sdflow/
