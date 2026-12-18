@@ -5,11 +5,16 @@ import 'package:sdflow/sdflow.dart';
 ///
 /// A step is bound to the state its page renders ([state]), which is the
 /// current state unless the page is lower in the stack (visible only during a
-/// back swipe).
+/// back swipe). A step of a subflow (SPEC §3.7) reads its own flow's
+/// [definition] and [snapshot]; [flowPath] names the invoking states above it.
 @immutable
 final class FlowStep {
-  /// Creates a step for [state] of [engine], as of [snapshot].
-  const FlowStep(this.engine, this.state, this.snapshot);
+  /// Creates a step for [state] of [engine], as of [snapshot]. For a step of
+  /// a subflow, pass that flow's [definition] and snapshot, and the
+  /// invoking states above it as [flowPath].
+  const FlowStep(this.engine, this.state, this.snapshot,
+      {this.flowPath = const [], FlowDefinition? definition})
+      : _definition = definition;
 
   /// The step of the nearest enclosing flow page.
   ///
@@ -30,26 +35,41 @@ final class FlowStep {
   /// The state this page renders.
   final String state;
 
-  /// The latest snapshot of the flow.
+  /// The latest snapshot of the flow [state] belongs to: the root flow's, or
+  /// a subflow's (an entry of [FlowSnapshot.child]).
   final FlowSnapshot snapshot;
 
-  /// Whether [state] is the flow's current state.
-  bool get isCurrent => snapshot.state == state;
+  /// The invoking states above this step, outermost first. Empty for a step
+  /// of the root flow.
+  final List<String> flowPath;
 
-  /// The flow's current context.
+  final FlowDefinition? _definition;
+
+  /// The definition [state] belongs to.
+  FlowDefinition get definition => _definition ?? engine.definition;
+
+  /// Names the step uniquely across every flow in the page stack:
+  /// [flowPath] and [state] joined by `/`, such as `address/pick`.
+  String get id => [...flowPath, state].join('/');
+
+  /// Whether [state] is the flow's current state.
+  bool get isCurrent =>
+      snapshot.state == state && snapshot.flowId == definition.id;
+
+  /// The current context of the flow [state] belongs to.
   JsonMap get context => snapshot.context;
 
   /// The `meta` of [state].
-  JsonMap get meta => engine.definition.metaOf(state);
+  JsonMap get meta => definition.metaOf(state);
 
   /// [state] and the sections (compound states) it is in, outermost first
   /// (SPEC §3.11). Read a section's meta with
-  /// `engine.definition.metaOf(path.first)`, e.g. for a stepper.
-  List<String> get path => engine.definition.pathOf(state);
+  /// `definition.metaOf(path.first)`, e.g. for a stepper.
+  List<String> get path => definition.pathOf(state);
 
   /// The `form` of [state] (SPEC §3.10), or null if it has none. Use
   /// [FlowForm.validate] to show errors while the user types.
-  FlowForm? get form => engine.definition.formOf(state);
+  FlowForm? get form => definition.formOf(state);
 
   /// Values to prefill [form]'s fields with: the current context value of
   /// each bound field. So after BACK, a form shows what was entered before.
@@ -86,11 +106,11 @@ final class FlowStep {
   bool operator ==(Object other) =>
       other is FlowStep &&
       other.engine == engine &&
-      other.state == state &&
+      other.id == id &&
       identical(other.snapshot, snapshot);
 
   @override
-  int get hashCode => Object.hash(engine, state, snapshot);
+  int get hashCode => Object.hash(engine, id, snapshot);
 }
 
 /// Provides a [FlowStep] to a page's subtree.

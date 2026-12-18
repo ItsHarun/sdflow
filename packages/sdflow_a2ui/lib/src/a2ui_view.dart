@@ -14,7 +14,7 @@ FlowViewBuilder a2uiView({required List<CatalogImplementation> catalogs}) {
     throw ArgumentError.value(catalogs, 'catalogs', 'must not be empty');
   }
   return (context, step) =>
-      A2uiStepView(key: ValueKey(step.state), step: step, catalogs: catalogs);
+      A2uiStepView(key: ValueKey(step.id), step: step, catalogs: catalogs);
 }
 
 /// One step drawn as an A2UI surface. Use [a2uiView] rather than this widget.
@@ -53,14 +53,14 @@ class _A2uiStepViewState extends State<A2uiStepView> {
       {
         'version': '1.0',
         'createSurface': {
-          'surfaceId': _step.state,
+          'surfaceId': _step.id,
           'catalogId': screen['catalogId'] ?? widget.catalogs.first.id,
           'components': screen['components'],
           'dataModel': {...?screen['dataModel'] as Map<String, Object?>?},
         },
       },
     ]);
-    _surface = _processor.model.getSurface(_step.state);
+    _surface = _processor.model.getSurface(_step.id);
     if (errors.isNotEmpty || _surface == null) {
       _problem = errors.map((e) => e.error.message).join('\n');
       return;
@@ -111,9 +111,7 @@ class _A2uiStepViewState extends State<A2uiStepView> {
       FlutterErrorDetails(
         exception: FlutterError('A2UI ${error.code}: ${error.message}'),
         library: 'sdflow_a2ui',
-        context: ErrorDescription(
-          'in the A2UI screen of state "${_step.state}"',
-        ),
+        context: ErrorDescription('in the A2UI screen of state "${_step.id}"'),
       ),
     );
   }
@@ -124,7 +122,7 @@ class _A2uiStepViewState extends State<A2uiStepView> {
     if (_problem != null || surface == null) {
       return ErrorWidget(
         FlutterError(
-          'The A2UI screen of state "${_step.state}" cannot be drawn.\n'
+          'The A2UI screen of state "${_step.id}" cannot be drawn.\n'
           '$_problem',
         ),
       );

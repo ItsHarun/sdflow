@@ -24,10 +24,10 @@ final class FlowPageConfig {
     required this.child,
   });
 
-  /// Identifies the page across rebuilds. Derived from the state key.
+  /// Identifies the page across rebuilds. Derived from [FlowStep.id].
   final LocalKey key;
 
-  /// The state key, as the route name.
+  /// The step's [FlowStep.id], as the route name.
   final String name;
 
   /// Whether the user may pop this page. Mirrors [FlowEngine.canGoBack] for
@@ -42,7 +42,8 @@ final class FlowPageConfig {
 }
 
 /// Renders a running flow as a stack of pages: one per entry in the flow's
-/// history plus the current state (SPEC §11).
+/// history plus the current state (SPEC §11). While a state runs a subflow
+/// (SPEC §3.7), the subflow's pages take that state's place.
 ///
 /// Back navigation (iOS swipe, AppBar back button, `Navigator.maybePop`,
 /// Android system back) calls [FlowEngine.back]; the page stack is rebuilt
@@ -92,7 +93,7 @@ class _FlowNavigatorState extends State<FlowNavigator> {
   final _navigatorKey = GlobalKey<NavigatorState>();
   StreamSubscription<FlowSnapshot>? _subscription;
   FlowStatus? _reportedStatus;
-  List<String>? _states;
+  List<FlowStep>? _steps;
 
   @override
   void initState() {
@@ -106,7 +107,7 @@ class _FlowNavigatorState extends State<FlowNavigator> {
     if (oldWidget.engine != widget.engine) {
       unawaited(_subscription?.cancel());
       _reportedStatus = null;
-      _states = null;
+      _steps = null;
       _listen();
     }
   }
@@ -143,7 +144,7 @@ class _FlowNavigatorState extends State<FlowNavigator> {
     // (seen on 3.32 and 3.35) also call this, during build, for pages this
     // widget removed after the engine moved (e.g. a view calling step.back());
     // those need nothing.
-    if (page.name != widget.engine.snapshot.state) return;
+    if (page.name != _currentId(widget.engine.snapshot)) return;
     widget.engine.back();
     setState(() {});
   }
@@ -158,20 +159,23 @@ class _FlowNavigatorState extends State<FlowNavigator> {
         .addPostFrameCallback((_) => mounted ? _reportOutcome(snapshot) : null);
 
     final current = snapshot.state;
-    final List<String> states;
-    if (_states != null &&
+    final List<FlowStep> steps;
+    if (_steps != null &&
         snapshot.status != FlowStatus.active &&
         (current == null ||
             engine.definition.metaOf(current)['view'] == null)) {
       // The flow ended in a state with nothing to show: keep the last pages
       // until the host reacts to onDone / onError (SPEC §11.2 rule 7).
-      states = _states!;
+      steps = [
+        for (final s in _steps!)
+          s.flowPath.isEmpty ? FlowStep(engine, s.state, snapshot) : s,
+      ];
     } else if (current == null) {
       return const SizedBox.shrink();
     } else {
-      states = [...snapshot.history, current];
+      steps = _stepsOf(engine, snapshot);
     }
-    _states = states;
+    _steps = steps;
     final pageBuilder = widget.pageBuilder ?? _FlowPage.new;
     return NavigatorPopHandler(
       onPopWithResult: (_) => _navigatorKey.currentState?.maybePop(),
@@ -179,18 +183,57 @@ class _FlowNavigatorState extends State<FlowNavigator> {
         key: _navigatorKey,
         onDidRemovePage: _onDidRemovePage,
         pages: [
-          for (final state in states)
-            pageBuilder(_config(FlowStep(engine, state, snapshot),
-                isTop: state == states.last)),
+          for (final step in steps)
+            pageBuilder(_config(step, isTop: identical(step, steps.last))),
         ],
       ),
     );
   }
 
+  /// One step per page: each flow's history, then its current state or, if
+  /// that state runs a subflow, the subflow's steps (SPEC §11.2).
+  static List<FlowStep> _stepsOf(FlowEngine engine, FlowSnapshot root) {
+    final steps = <FlowStep>[];
+    var snapshot = root;
+    var definition = engine.definition;
+    var flowPath = const <String>[];
+    while (true) {
+      for (final state in snapshot.history) {
+        // BACK into a finished subflow starts it afresh (SPEC §5.6): show
+        // its first step, with this flow's snapshot until BACK enters it.
+        var (s, d, p) = (state, definition, flowPath);
+        for (var id = d.flowOf(s); id != null; id = d.flowOf(s)) {
+          p = [...p, s];
+          d = engine.flows[id]!;
+          s = d.leafOf(d.initial);
+        }
+        steps.add(FlowStep(engine, s, snapshot, flowPath: p, definition: d));
+      }
+      final child = snapshot.child;
+      if (child == null) {
+        return steps
+          ..add(FlowStep(engine, snapshot.state!, snapshot,
+              flowPath: flowPath, definition: definition));
+      }
+      flowPath = [...flowPath, snapshot.state!];
+      definition = engine.flows[child.flowId]!;
+      snapshot = child;
+    }
+  }
+
+  /// The [FlowStep.id] of the step the user is on.
+  static String? _currentId(FlowSnapshot snapshot) {
+    final path = <String>[];
+    for (FlowSnapshot? s = snapshot; s != null; s = s.child) {
+      if (s.state case final state?) path.add(state);
+    }
+    return path.isEmpty ? null : path.join('/');
+  }
+
   FlowPageConfig _config(FlowStep step, {required bool isTop}) =>
       FlowPageConfig(
-        key: ValueKey<String>('sdflow:${step.state}'),
-        name: step.state,
+        key: ValueKey<String>('sdflow:${step.id}'),
+        name: step.id,
         canPop: !isTop || step.canGoBack,
         step: step,
         child: FlowStepScope(
@@ -204,9 +247,9 @@ class _FlowNavigatorState extends State<FlowNavigator> {
     final builder = (view is String ? widget.views[view] : null) ??
         widget.fallback ??
         (_, __) => ErrorWidget(FlutterError(view == null
-            ? 'State "${step.state}" has no meta.view and FlowNavigator has '
+            ? 'State "${step.id}" has no meta.view and FlowNavigator has '
                 'no fallback.'
-            : 'No view registered for "$view" (state "${step.state}").'));
+            : 'No view registered for "$view" (state "${step.id}").'));
     return builder(context, step);
   }
 }

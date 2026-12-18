@@ -1,3 +1,14 @@
+## 0.8.0
+
+- Requires `sdflow` 0.8.0, so flows can run subflows. While a state runs one, the
+  subflow's steps take its page's place in the stack, so BACK and the iOS swipe go back
+  inside the subflow, then out of it. A finished subflow behind the current page is
+  drawn as its first step, where BACK lands.
+- Page keys and names are `FlowStep.id`: the path of state keys from the root, such as
+  `address/pick`, so states named alike in two flows can't clash. `FlowStep.flowPath`
+  and `FlowStep.definition` say which flow a step belongs to; `meta`, `form`, `path`,
+  `context` and `snapshot` are that flow's.
+
 ## 0.5.0
 
 - Requires `sdflow` 0.5.0, so flows can use delayed transitions; a timer moves the page

@@ -15,7 +15,7 @@ dependencies:
   material_ui: ^1.13.0
   sdflow_a2ui:
     path: ../packages/sdflow_a2ui
-  sdflow_flutter: ^0.5.0
+  sdflow_flutter: ^0.8.0
   google_fonts: '>=6.2.1 <10.0.0'
   url_launcher: ^6.3.0
 

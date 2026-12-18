@@ -119,10 +119,12 @@ final _signIn = FlowDefinition.parse({
 Future<FlowEngine> _pump(
   WidgetTester tester, {
   FlowDefinition? definition,
+  List<FlowDefinition> flows = const [],
 }) async {
   final engine = FlowEngine(
     definition ?? _signIn,
     registry: const FlowRegistry(),
+    flows: flows,
   )..start();
   addTearDown(engine.dispose);
   await tester.pumpWidget(
@@ -157,6 +159,46 @@ Future<void> _tap(WidgetTester tester, String label) async {
 }
 
 void main() {
+  testWidgets('a subflow step draws from its own flow and context', (
+    tester,
+  ) async {
+    final account = FlowDefinition.parse({
+      'sdflow': 1,
+      'id': 'account',
+      'version': '1',
+      'initial': 'phone',
+      'context': {'phone': 'parent'},
+      'states': {
+        'phone': {
+          'meta': _screen([
+            _button('go', 'Sign in', {'name': 'NEXT'}),
+            _text('go_label', 'Sign in'),
+          ]),
+          'on': {'NEXT': 'signIn'},
+        },
+        'signIn': {
+          'invoke': {'flow': 'sign-in', 'onDone': 'done'},
+        },
+        'done': {'type': 'final'},
+      },
+    });
+    final engine = await _pump(tester, definition: account, flows: [_signIn]);
+
+    // The parent and the subflow both have a state named "phone".
+    await _tap(tester, 'Sign in');
+    expect(engine.snapshot.child?.state, 'phone');
+    await tester.enterText(find.byType(EditableText), '5550100');
+    await _tap(tester, 'Send code');
+
+    expect(engine.snapshot.child?.state, 'code');
+    expect(find.text('5550100'), findsOneWidget);
+    expect(engine.snapshot.context, {'phone': 'parent'});
+
+    await _tap(tester, 'Change number');
+    expect(engine.snapshot.child?.state, 'phone');
+    expect(_field('5550100'), findsOneWidget);
+  });
+
   testWidgets('a button sends its event with what the user typed', (
     tester,
   ) async {

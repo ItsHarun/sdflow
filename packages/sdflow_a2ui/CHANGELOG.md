@@ -1,3 +1,9 @@
+## 0.8.0
+
+- Requires `sdflow_flutter` 0.8.0: a subflow's steps can be A2UI screens too. Each
+  surface is keyed by the step's id (`address/pick`), and `/sdflow` holds the subflow's
+  own state and context.
+
 ## 0.6.0
 
 - First release. `a2uiView(catalogs: ...)` draws steps with `meta.view: "a2ui"` from the

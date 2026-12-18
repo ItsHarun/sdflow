@@ -91,6 +91,7 @@ for a complete onboarding flow.
 | History `[a, b]`, current `c` | Page stack `a → b → c`, one page per state |
 | `meta.view: "x"` | `views['x']`, otherwise `fallback`, otherwise an error page naming the view |
 | `meta.history: false` (e.g. loading) | The step is replaced, not stacked |
+| A state runs a subflow (`invoke.flow`) | The subflow's pages take its place, keyed `state/childState` |
 | User pops the top page | `engine.back()`, then the stack is rebuilt from the flow |
 | Flow ends in a state with no view | The last page stays until your `onDone` / `onError` |
 

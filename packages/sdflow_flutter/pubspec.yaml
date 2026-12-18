@@ -1,6 +1,6 @@
 name: sdflow_flutter
 description: Flutter binding for sdflow. Renders each step of a server-driven flow from a view registry and keeps back navigation in sync with the flow.
-version: 0.5.0
+version: 0.8.0
 repository: https://github.com/ItsHarun/sdflow
 issue_tracker: https://github.com/ItsHarun/sdflow/issues
 topics:
@@ -18,7 +18,7 @@ resolution: workspace
 dependencies:
   flutter:
     sdk: flutter
-  sdflow: ^0.5.0
+  sdflow: ^0.8.0
 
 dev_dependencies:
   flutter_test:

@@ -1,6 +1,6 @@
 name: sdflow_a2ui
 description: Draw sdflow steps from A2UI JSON. Each step's screen lives in the flow definition, and its buttons send flow events.
-version: 0.6.0
+version: 0.8.0
 repository: https://github.com/ItsHarun/sdflow
 issue_tracker: https://github.com/ItsHarun/sdflow/issues
 topics:
@@ -18,7 +18,7 @@ dependencies:
   a2ui_flutter: ^0.7.0
   flutter:
     sdk: flutter
-  sdflow_flutter: ^0.5.0
+  sdflow_flutter: ^0.8.0
 
 dev_dependencies:
   flutter_test:
