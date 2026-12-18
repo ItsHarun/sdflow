@@ -15,13 +15,16 @@ String toMermaid(JsonMap definition) {
   final byKey = {for (final s in states) s.key: s};
   String id(String key) =>
       _mermaidKeywords.contains(key.toLowerCase()) ? '${key}_' : key;
+  // A state that runs a subflow names it (SPEC §13.4).
+  String label(StateJson s) => s.flow == null ? s.key : '${s.key} → ${s.flow}';
   final out = StringBuffer('stateDiagram-v2\n');
 
   void scope(String? parent, String initial, String indent) {
     out.writeln('$indent[*] --> ${id(initial)}');
     for (final s in states.where((s) => s.parent == parent)) {
-      final alias =
-          id(s.key) == s.key ? '' : 'state "${s.key}" as ${id(s.key)}';
+      final alias = id(s.key) == s.key && s.flow == null
+          ? ''
+          : 'state "${label(s)}" as ${id(s.key)}';
       if (s.isCompound) {
         out.writeln('$indent${alias.isEmpty ? 'state ${s.key}' : alias} {');
         scope(s.key, s.initial!, '$indent  ');
@@ -82,7 +85,12 @@ String toDot(JsonMap definition) {
         scope(s.key, '$indent  ');
         out.writeln('$indent}');
       } else {
-        out.writeln('$indent"${s.key}"${s.isFinal ? ' [peripheries=2]' : ''};');
+        final attrs = [
+          if (s.isFinal) 'peripheries=2',
+          if (s.flow case final flow?) 'label="${s.key} → $flow"',
+        ];
+        out.writeln(
+            '$indent"${s.key}"${attrs.isEmpty ? '' : ' [${attrs.join(', ')}]'};');
       }
     }
   }

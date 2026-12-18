@@ -33,6 +33,12 @@ final class StateJson {
 
   /// The child entered first, for a compound state.
   String? get initial => json['initial'] as String?;
+
+  /// The flow this state runs as a subflow (SPEC §3.7), or null.
+  String? get flow => switch (json['invoke']) {
+        {'flow': final String id} => id,
+        _ => null,
+      };
 }
 
 /// What makes a transition fire.
@@ -68,7 +74,7 @@ final class TransitionJson {
   final Trigger trigger;
 
   /// The event type for [Trigger.event], the delay in milliseconds for
-  /// [Trigger.after], the service for an invoke's [Trigger.done] or
+  /// [Trigger.after], the service or flow for an invoke's [Trigger.done] or
   /// [Trigger.error]; otherwise null.
   final String? name;
 
@@ -120,9 +126,9 @@ List<TransitionJson> transitionsOf(StateJson state) {
   }
   add(Trigger.done, null, json['onDone']);
   if (json['invoke'] case final JsonMap invoke) {
-    final src = _refName(invoke['src']);
-    add(Trigger.done, src, invoke['onDone']);
-    add(Trigger.error, src, invoke['onError']);
+    final name = _refName(invoke['src']) ?? invoke['flow'] as String?;
+    add(Trigger.done, name, invoke['onDone']);
+    add(Trigger.error, name, invoke['onError']);
   }
   return out;
 }
@@ -144,8 +150,9 @@ List<TransitionJson> transitionsOf(StateJson state) {
   for (final state in statesOf(definition)) {
     addActions(state.json['entry']);
     addActions(state.json['exit']);
-    if (state.json['invoke'] case final JsonMap invoke) {
-      services.add(_refName(invoke['src'])!);
+    // A subflow's names are its own file's (SPEC §3.7).
+    if (state.json['invoke'] case {'src': final Object src}) {
+      services.add(_refName(src)!);
     }
     for (final t in transitionsOf(state)) {
       if (_refName(t.guard) case final String name) guards.add(name);

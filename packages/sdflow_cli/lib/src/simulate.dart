@@ -32,14 +32,16 @@ final class ScenarioResult {
 }
 
 const _scenarioKeys = {
-  'name', 'spec', 'definition', 'registry', 'start', 'steps', 'expectIssues', //
+  'name', 'spec', 'definition', 'flows', 'registry', 'start', 'steps', //
+  'expectIssues',
 };
 const _stepKeys = {'send', 'back', 'advance', 'expect'};
 
-/// Runs [scenario] (SPEC §7 and §13.3) against [definition], the scenario's
-/// `definition` with a file path already read.
+/// Runs [scenario] (SPEC §7 and §13.3) against [definition] and the
+/// subflows in [flows]: the scenario's `definition` and `flows` with file
+/// paths already read.
 ScenarioResult runScenario(JsonMap scenario, Object? definition,
-    {required String fallbackName}) {
+    {required String fallbackName, List<Object?>? flows}) {
   final result = ScenarioResult._(scenario['name'] as String? ?? fallbackName);
   try {
     for (final key in scenario.keys) {
@@ -47,27 +49,42 @@ ScenarioResult runScenario(JsonMap scenario, Object? definition,
     }
     _require(definition is JsonMap, 'the definition must be a JSON object');
     final json = definition! as JsonMap;
+    final rawFlows = flows ?? scenario['flows'] ?? const <Object?>[];
+    _require(rawFlows is List<Object?> && rawFlows.every((f) => f is JsonMap),
+        '"flows" must be a list of flow definitions');
+    final flowsJson = (rawFlows as List).cast<JsonMap>();
     final recorder = _Recorder();
-    FlowRegistry registry(JsonMap valid) => switch (scenario['registry']) {
-          null => recorder.permissive(valid),
+    FlowRegistry registry() => switch (scenario['registry']) {
+          null => recorder.permissive([json, ...flowsJson]),
           final JsonMap stubs => recorder.fromStubs(stubs),
           _ => throw const _Malformed('"registry" must be an object'),
         };
+    FlowDefinition parse(JsonMap flow, String what) {
+      try {
+        return FlowDefinition.parse(flow);
+      } on FlowDefinitionException catch (e) {
+        throw _Malformed('$what is invalid:\n    ${e.issues.join('\n    ')}');
+      }
+    }
 
     if (scenario['expectIssues'] case final Object expected) {
       _require(expected is List<Object?> && expected.every((e) => e is JsonMap),
           '"expectIssues" must be a list of {code, path}');
-      _expectIssues(result, json, registry, (expected as List).cast<JsonMap>());
+      _expectIssues(
+          result,
+          json,
+          () => [
+                for (final f in flowsJson) parse(f, 'subflow "${f['id']}"'),
+              ],
+          registry,
+          (expected as List).cast<JsonMap>());
     } else {
-      final FlowDefinition parsed;
-      try {
-        parsed = FlowDefinition.parse(json);
-      } on FlowDefinitionException catch (e) {
-        throw _Malformed(
-            'the flow is invalid:\n    ${e.issues.join('\n    ')}');
-      }
-      FakeAsync().run((clock) =>
-          _runSteps(result, scenario, parsed, registry(json), recorder, clock));
+      final parsed = parse(json, 'the flow');
+      final subflows = [
+        for (final f in flowsJson) parse(f, 'subflow "${f['id']}"'),
+      ];
+      FakeAsync().run((clock) => _runSteps(
+          result, scenario, parsed, subflows, registry(), recorder, clock));
     }
   } on _Malformed catch (e) {
     result.failures.add(e.message);
@@ -75,11 +92,16 @@ ScenarioResult runScenario(JsonMap scenario, Object? definition,
   return result;
 }
 
-void _expectIssues(ScenarioResult result, JsonMap json,
-    FlowRegistry Function(JsonMap) registry, List<JsonMap> expected) {
+void _expectIssues(
+    ScenarioResult result,
+    JsonMap json,
+    List<FlowDefinition> Function() flows,
+    FlowRegistry Function() registry,
+    List<JsonMap> expected) {
   var issues = const <FlowIssue>[];
   try {
-    FlowEngine(FlowDefinition.parse(json), registry: registry(json));
+    FlowEngine(FlowDefinition.parse(json),
+        flows: flows(), registry: registry());
   } on FlowDefinitionException catch (e) {
     issues = e.issues;
   }
@@ -93,14 +115,21 @@ void _expectIssues(ScenarioResult result, JsonMap json,
   }
 }
 
-void _runSteps(ScenarioResult result, JsonMap scenario, FlowDefinition parsed,
-    FlowRegistry registry, _Recorder recorder, FakeAsync clock) {
+void _runSteps(
+    ScenarioResult result,
+    JsonMap scenario,
+    FlowDefinition parsed,
+    List<FlowDefinition> flows,
+    FlowRegistry registry,
+    _Recorder recorder,
+    FakeAsync clock) {
   final trace = _Trace();
   final epoch = DateTime.utc(2026);
   final FlowEngine engine;
   try {
     engine = FlowEngine(parsed,
         registry: registry,
+        flows: flows,
         observer: trace,
         now: () => epoch.add(clock.elapsed));
   } on FlowDefinitionException catch (e) {
@@ -122,7 +151,7 @@ void _runSteps(ScenarioResult result, JsonMap scenario, FlowDefinition parsed,
     ];
     context = now;
     final where = trace.entered.isEmpty
-        ? '· ${engine.snapshot.state}'
+        ? '· ${_where(engine.snapshot)}'
         : '→ ${trace.entered.join(' → ')}';
     result.trace.add([
       label.padRight(18),
@@ -167,27 +196,83 @@ void _runSteps(ScenarioResult result, JsonMap scenario, FlowDefinition parsed,
       label.add('advance ${formatDelay(ms as int)}');
       clock.elapse(Duration(milliseconds: ms));
     }
-    record(label.isEmpty ? 'check' : label.join(' + '));
+    final what = label.isEmpty ? 'check' : label.join(' + ');
+    record(what);
     final expected = step['expect'] ?? const <String, Object?>{};
     _require(expected is JsonMap, 'step $i: "expect" must be an object');
-    for (final e in (expected as JsonMap).entries) {
-      final actual = _actual(e.key, engine, recorder);
-      if (actual == _unknown) {
-        result.failures.add('step $i: unknown expect key "${e.key}"');
-      } else if (!_jsonEquals(actual, e.value)) {
-        result.failures.add('step $i (${label.join(' + ')}): expected ${e.key} '
-            '${jsonEncode(e.value)}, got ${jsonEncode(actual)}');
-      }
-    }
+    _check(result, 'step $i', what, '', expected as JsonMap, engine.snapshot,
+        (key) => _actual(key, engine, recorder));
     recorder.clear();
   }
+}
+
+/// Checks [expected] against [snapshot]; `child` recurses into the running
+/// subflow's snapshot, with keys reported as `child.state` and so on, and
+/// `"child": null` means none runs (SPEC §7).
+void _check(ScenarioResult result, String step, String label, String prefix,
+    JsonMap expected, FlowSnapshot snapshot, Object? Function(String) actual) {
+  void mismatch(String key, Object? want, Object? got) =>
+      result.failures.add('$step ($label): expected $prefix$key '
+          '${jsonEncode(want)}, got ${jsonEncode(got)}');
+  for (final e in expected.entries) {
+    if (e.key == 'child') {
+      final child = snapshot.child;
+      final want = e.value;
+      if (want == null || child == null) {
+        if (want != child) mismatch('child', want, child?.toJson());
+      } else if (want is! JsonMap) {
+        result.failures
+            .add('$step: "${prefix}child" must be an object or null');
+      } else {
+        _check(
+            result,
+            step,
+            label,
+            '${prefix}child.',
+            want,
+            child,
+            (key) =>
+                _isSnapshotKey(key) ? _snapshotValue(key, child) : _unknown);
+      }
+      continue;
+    }
+    final value = actual(e.key);
+    if (value == _unknown) {
+      result.failures.add('$step: unknown expect key "$prefix${e.key}"');
+    } else if (!_jsonEquals(value, e.value)) {
+      mismatch(e.key, e.value, value);
+    }
+  }
+}
+
+/// Keys that describe a snapshot rather than the engine, so `child` may use
+/// them.
+bool _isSnapshotKey(String key) =>
+    !const {'canGoBack', 'actionsCalled', 'servicesCalled'}.contains(key);
+
+/// Where the user is: the root's state, or the deepest subflow's.
+String _where(FlowSnapshot snapshot) {
+  var prefix = '';
+  var s = snapshot;
+  for (FlowSnapshot? c = s.child; c != null; c = c.child) {
+    prefix = '$prefix${c.flowId}:';
+    s = c;
+  }
+  return '$prefix${s.state}';
 }
 
 const _unknown = Object();
 
 /// The value an `expect` key checks (conformance/README.md).
-Object? _actual(String key, FlowEngine engine, _Recorder recorder) {
-  final s = engine.snapshot;
+Object? _actual(String key, FlowEngine engine, _Recorder recorder) =>
+    switch (key) {
+      'canGoBack' => engine.canGoBack,
+      'actionsCalled' => recorder.actions,
+      'servicesCalled' => recorder.services,
+      _ => _snapshotValue(key, engine.snapshot),
+    };
+
+Object? _snapshotValue(String key, FlowSnapshot s) {
   return switch (key) {
     'state' => s.state,
     'status' => s.status.name,
@@ -195,15 +280,12 @@ Object? _actual(String key, FlowEngine engine, _Recorder recorder) {
     'context' => s.context,
     'output' => s.output,
     'history' => s.history,
-    'canGoBack' => engine.canGoBack,
     'formErrors' => {
         for (final e in s.formErrors.entries) e.key: e.value.toJson()
       },
     'timers' => [
         for (final t in s.timers) {'state': t.state, 'delay': t.delay}
       ],
-    'actionsCalled' => recorder.actions,
-    'servicesCalled' => recorder.services,
     _ => _unknown,
   };
 }
@@ -230,10 +312,16 @@ final class _Malformed implements Exception {
   final String message;
 }
 
-/// Collects what happened during one step, for the trace.
+/// Collects what happened during one step, for the trace. A subflow's
+/// states and notes are prefixed with its flow id, as in `addr:pick`.
 final class _Trace extends FlowObserver {
-  final entered = <String>[];
-  final notes = <String>[];
+  _Trace() : this._('', [], []);
+
+  _Trace._(this.prefix, this.entered, this.notes);
+
+  final String prefix;
+  final List<String> entered;
+  final List<String> notes;
 
   void clear() {
     entered.clear();
@@ -241,8 +329,12 @@ final class _Trace extends FlowObserver {
   }
 
   @override
+  FlowObserver child(String invokeId, String flowId) =>
+      _Trace._('$prefix$flowId:', entered, notes);
+
+  @override
   void onTransition(String? from, String to, FlowEvent event) =>
-      entered.add(to);
+      entered.add('$prefix$to');
 
   @override
   void onUnhandled(String state, FlowEvent event) =>
@@ -255,10 +347,11 @@ final class _Trace extends FlowObserver {
       ].join(', ')}');
 
   @override
-  void onError(FlowErrorInfo error) => notes.add('error ${error.code}');
+  void onError(FlowErrorInfo error) =>
+      notes.add('${prefix}error ${error.code}');
 
   @override
-  void onDone(Object? output) => notes.add('done');
+  void onDone(Object? output) => notes.add('${prefix}done');
 }
 
 /// Builds a registry from a scenario's stubs and records what was called.
@@ -299,14 +392,20 @@ final class _Recorder {
     );
   }
 
-  /// Registers every name [definition] references: guards pass, services
+  /// Registers every name [definitions] reference: guards pass, services
   /// resolve null.
-  FlowRegistry permissive(JsonMap definition) {
-    final names = referencedNames(definition);
+  FlowRegistry permissive(List<JsonMap> definitions) {
+    final guards = <String>{}, actions = <String>{}, services = <String>{};
+    for (final d in definitions) {
+      final names = referencedNames(d);
+      guards.addAll(names.guards);
+      actions.addAll(names.actions);
+      services.addAll(names.services);
+    }
     return FlowRegistry(
-      guards: {for (final n in names.guards) n: (_) => true},
-      actions: {for (final n in names.actions) n: _action(n)},
-      services: {for (final n in names.services) n: _service(n, const {})},
+      guards: {for (final n in guards) n: (_) => true},
+      actions: {for (final n in actions) n: _action(n)},
+      services: {for (final n in services) n: _service(n, const {})},
     );
   }
 

@@ -10,7 +10,7 @@ import 'validate.dart';
 
 /// The version printed by `sdflow --version`. A test keeps it equal to the
 /// pubspec's.
-const packageVersion = '0.7.0';
+const packageVersion = '0.8.0';
 
 /// Exit code for a bad command line (BSD `EX_USAGE`).
 const usageExit = 64;
@@ -135,11 +135,13 @@ final class _Validate extends _Command {
     final strict = argResults!['strict'] == true;
     var errors = 0, warnings = 0, failed = 0;
     final report = <JsonMap>[];
-    for (final file in files) {
-      final (flow, problem) = readJson(file);
+    final read = [for (final file in files) (file, readJson(file))];
+    // Subflows resolve among the files of this run (SPEC §13.2).
+    final flows = subflowsOf([for (final (_, (json, _)) in read) json]);
+    for (final (file, (flow, problem)) in read) {
       final problems = problem != null
           ? [Problem('error', 'invalid_json', '', problem)]
-          : validateFlow(flow, app: app);
+          : validateFlow(flow, app: app, flows: flows);
       final e = problems.where((p) => p.isError).length;
       errors += e;
       warnings += problems.length - e;
@@ -219,21 +221,31 @@ final class _Simulate extends _Command {
       return ScenarioResult.failed(
           fallback, problem ?? 'a scenario must be a JSON object');
     }
-    var definition = scenario['definition'];
+    final name = scenario['name'] as String? ?? fallback;
     // A string is a flow file, relative to the scenario (SPEC §13.3).
-    if (definition is String) {
-      final flow = File.fromUri(file.absolute.uri.resolve(definition));
-      final name = scenario['name'] as String? ?? fallback;
-      if (!flow.existsSync()) {
-        return ScenarioResult.failed(name, 'no flow file at ${flow.path}');
+    String? failure;
+    Object? load(Object? flow) {
+      if (flow is! String || failure != null) return flow;
+      final path = File.fromUri(file.absolute.uri.resolve(flow));
+      if (!path.existsSync()) {
+        failure = 'no flow file at ${path.path}';
+        return null;
       }
-      final (json, flowProblem) = readJson(flow);
-      if (flowProblem != null) {
-        return ScenarioResult.failed(name, '${flow.path}: $flowProblem');
-      }
-      definition = json;
+      final (json, problem) = readJson(path);
+      if (problem != null) failure = '${path.path}: $problem';
+      return json;
     }
-    return runScenario(scenario, definition, fallbackName: fallback);
+
+    final definition = load(scenario['definition']);
+    final flows = switch (scenario['flows']) {
+      final List<Object?> list => [for (final f in list) load(f)],
+      _ => null,
+    };
+    if (failure case final String reason) {
+      return ScenarioResult.failed(name, reason);
+    }
+    return runScenario(scenario, definition,
+        fallbackName: fallback, flows: flows);
   }
 }
 

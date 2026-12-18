@@ -67,8 +67,28 @@ final class Problem {
       {'severity': severity, 'code': code, 'path': path, 'message': message};
 }
 
-/// Checks one flow: SPEC §6, then the names against [app] if given.
-List<Problem> validateFlow(Object? json, {AppManifest? app}) {
+/// Which flows each flow runs, by flow id, for the flows given in one run
+/// (SPEC §13.2). Files that don't parse are left out; they report their own
+/// problems.
+Map<String, Set<String>> subflowsOf(Iterable<Object?> flows) {
+  final graph = <String, Set<String>>{};
+  for (final json in flows) {
+    if (json is! JsonMap) continue;
+    try {
+      final d = FlowDefinition.parse(json);
+      (graph[d.id] ??= {}).addAll(d.stateKeys.map(d.flowOf).whereType());
+    } on FlowDefinitionException {
+      continue;
+    }
+  }
+  return graph;
+}
+
+/// Checks one flow: SPEC §6, then the names against [app] if given. With
+/// [flows] (from [subflowsOf]), also checks that every subflow it runs is
+/// among them and that none runs it again.
+List<Problem> validateFlow(Object? json,
+    {AppManifest? app, Map<String, Set<String>>? flows}) {
   if (json is! JsonMap) {
     return const [
       Problem('error', 'not_an_object', '', 'a flow must be a JSON object')
@@ -81,13 +101,29 @@ List<Problem> validateFlow(Object? json, {AppManifest? app}) {
     return [for (final i in e.issues) _problem('error', i)];
   }
   final problems = [
-    for (final w in definition.warnings) _problem('warning', w)
+    for (final w in definition.warnings) _problem('warning', w),
+    if (flows != null) ..._subflowProblems(definition.id, json, flows),
   ];
   if (app == null) return problems;
 
   final used = referencedNames(json);
+  // Each subflow's names are checked in its own file, so stand-ins do here.
+  final standIns = {
+    for (final s in statesOf(json))
+      if (s.flow case final id?)
+        id: FlowDefinition.parse({
+          'sdflow': 1,
+          'id': id,
+          'version': '0',
+          'initial': 'end',
+          'states': {
+            'end': {'type': 'final'},
+          },
+        }),
+  };
   try {
     FlowEngine(definition,
+        flows: standIns.values,
         registry: FlowRegistry(
           guards: {for (final n in app.guards ?? used.guards) n: (_) => true},
           actions: {
@@ -99,7 +135,12 @@ List<Problem> validateFlow(Object? json, {AppManifest? app}) {
           },
         ));
   } on FlowDefinitionException catch (e) {
-    problems.addAll([for (final i in e.issues) _problem('error', i)]);
+    // Subflow wiring is _subflowProblems' job; the stand-ins can't judge it.
+    problems.addAll([
+      for (final i in e.issues)
+        if (i.code != 'flow_cycle' && i.code != 'unknown_flow')
+          _problem('error', i),
+    ]);
   }
   if (app.views case final Set<String> views) {
     for (final state in statesOf(json)) {
@@ -111,6 +152,30 @@ List<Problem> validateFlow(Object? json, {AppManifest? app}) {
     }
   }
   return problems;
+}
+
+List<Problem> _subflowProblems(
+    String self, JsonMap json, Map<String, Set<String>> flows) {
+  bool reaches(String from) {
+    final seen = <String>{}, pending = [from];
+    while (pending.isNotEmpty) {
+      final id = pending.removeLast();
+      if (id == self) return true;
+      if (seen.add(id)) pending.addAll(flows[id] ?? const {});
+    }
+    return false;
+  }
+
+  return [
+    for (final s in statesOf(json))
+      if (s.flow case final id?)
+        if (reaches(id))
+          Problem('error', 'flow_cycle', '${s.pointer}/invoke/flow',
+              '"$id" runs "$self" again')
+        else if (!flows.containsKey(id))
+          Problem('error', 'unknown_flow', '${s.pointer}/invoke/flow',
+              '"$id" is not one of the flows given'),
+  ];
 }
 
 Problem _problem(String severity, FlowIssue i) =>

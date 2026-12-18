@@ -50,6 +50,9 @@ $ sdflow graph flows/sign_in.json > sign_in.mmd
 - **Scenarios** use the
   [conformance fixture format](https://github.com/ItsHarun/sdflow/blob/main/conformance/README.md),
   and `definition` can be the path of the flow file, so one flow can have many scenarios.
+- **Subflows**: give every flow a run uses, e.g. `sdflow validate checkout.json
+  add_address.json`, so `invoke.flow` resolves among them. A scenario lists them in
+  `flows`.
 - `--json` prints a machine-readable report. Exit codes: `0` passed, `1` a check failed,
   `64` a bad command line.
 

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:sdflow/sdflow.dart';
 import 'package:sdflow_cli/sdflow_cli.dart';
 import 'package:sdflow_cli/src/cli.dart' show packageVersion;
 import 'package:test/test.dart';
@@ -157,6 +158,154 @@ void main() {
       final (code, out, err) = await _sdflow(['graph', flow.path]);
       expect((code, out), (1, ''));
       expect(err, contains('missing_field'));
+    });
+  });
+
+  group('subflows', () {
+    JsonMap flow(String id, JsonMap states, {String initial = 'a'}) => {
+          'sdflow': 1,
+          'id': id,
+          'version': '1',
+          'initial': initial,
+          'states': states,
+        };
+    final checkout = flow('checkout', {
+      'a': {
+        'on': {'NEXT': 'address'},
+      },
+      'address': {
+        'invoke': {'flow': 'addr', 'onDone': 'paid'},
+      },
+      'paid': {'type': 'final'},
+    });
+    final addr = flow('addr', {
+      'a': {
+        'invoke': {'src': 'geocode', 'onDone': 'done'},
+      },
+      'done': {'type': 'final'},
+    });
+
+    test('validate resolves subflows among the files given', () async {
+      final parent = write('checkout.json', checkout).path;
+      final child = write('addr.json', addr).path;
+
+      expect((await _sdflow(['validate', parent, child])).$1, 0);
+      final (code, out, _) = await _sdflow(['validate', parent]);
+      expect(code, 1);
+      expect(
+          out, contains('error unknown_flow at /states/address/invoke/flow'));
+    });
+
+    test('validate reports a cycle in each file on it', () async {
+      final loop = flow('addr', {
+        'a': {
+          'invoke': {'flow': 'checkout', 'onDone': 'done'},
+        },
+        'done': {'type': 'final'},
+      });
+      final (code, out, _) = await _sdflow([
+        'validate',
+        write('checkout.json', checkout).path,
+        write('addr.json', loop).path,
+      ]);
+      expect(code, 1);
+      expect(
+          out, contains('checkout.json: error flow_cycle at /states/address'));
+      expect(out, contains('addr.json: error flow_cycle at /states/a'));
+    });
+
+    test('--app reports a flow that runs itself once', () async {
+      final self = flow('self', {
+        'a': {
+          'invoke': {'flow': 'self', 'onDone': 'done'},
+        },
+        'done': {'type': 'final'},
+      });
+      final (code, out, _) = await _sdflow([
+        'validate',
+        write('self.json', self).path,
+        '--app',
+        write('app.json', <String, Object?>{}).path,
+      ]);
+      expect(code, 1);
+      expect('flow_cycle'.allMatches(out), hasLength(1));
+    });
+
+    test('--app reports a subflow\'s names in its own file', () async {
+      final app = write('app.json', {'services': <String>[]}).path;
+      final (code, out, _) = await _sdflow([
+        'validate',
+        write('checkout.json', checkout).path,
+        write('addr.json', addr).path,
+        '--app',
+        app,
+      ]);
+      expect(code, 1);
+      expect(out, contains('addr.json: error unknown_service'));
+      expect(out, isNot(contains('checkout.json: error')));
+    });
+
+    test('simulate reads subflow files and checks expect.child', () async {
+      write('checkout.json', checkout);
+      write('addr.json', addr);
+      final scenario = write('s.json', {
+        'name': 'checkout',
+        'definition': 'checkout.json',
+        'flows': ['addr.json'],
+        'registry': {
+          'services': {
+            'geocode': {'resolve': null},
+          },
+        },
+        'steps': [
+          {
+            'send': {'type': 'NEXT'},
+            'expect': {'state': 'paid', 'child': null},
+          },
+          {
+            'expect': {
+              'child': {'state': 'a'},
+            },
+          },
+        ],
+      }).path;
+      final (code, out, _) = await _sdflow(['simulate', scenario]);
+      expect(code, 1);
+      expect(out, contains('→ address → addr:a → addr:done → paid'));
+      expect(out,
+          contains('step 1 (check): expected child {"state":"a"}, got null'));
+    });
+
+    test('simulate reports a malformed subflow in an expectIssues scenario',
+        () async {
+      final scenario = write('s.json', {
+        'name': 'bad subflow',
+        'definition': checkout,
+        'flows': [
+          flow('addr', {
+            'a': {
+              'invoke': {'src': 3},
+            },
+          }),
+        ],
+        'expectIssues': [
+          {'code': 'unknown_flow', 'path': '/states/address/invoke/flow'},
+        ],
+      }).path;
+      final (code, out, err) = await _sdflow(['simulate', scenario]);
+      expect(code, 1);
+      expect(out, contains('subflow "addr" is invalid'));
+      expect(err, isNot(contains('TypeError')));
+    });
+
+    test('graph names the flow a state runs', () async {
+      final path = write('checkout.json', checkout).path;
+      final (code, mermaid, _) = await _sdflow(['graph', path]);
+      expect(code, 0);
+      expect(mermaid, contains('state "address → addr" as address'));
+      expect(mermaid, contains('address --> paid: done'));
+      final (_, dot, _) = await _sdflow(['graph', path, '--format', 'dot']);
+      expect(dot, contains('"address" [label="address → addr"];'));
     });
   });
 
