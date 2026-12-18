@@ -10,6 +10,7 @@ Language-neutral fixtures for the rules in [`SPEC.md`](../SPEC.md). Any implemen
   "name": "human-readable rule under test",
   "spec": ["5.2"],
   "definition": { "...": "a flow definition (SPEC §3)" },
+  "flows": [ { "...": "definitions it may run as subflows (SPEC §3.7)" } ],
   "registry": { "guards": {}, "actions": [], "services": {} },
   "start": { "input": {} },
   "steps": [ { "send": { "type": "NEXT", "data": {} }, "expect": {} }, { "advance": 1000 } ],
@@ -28,7 +29,9 @@ parse time or at engine construction).
 | `actions` | `["name", ...]` | Registered no-op actions whose calls are recorded |
 | `services` | `{ "name": { "resolve": json } \| { "reject": { "code": "..." } } }` | Completes with that output or `FlowServiceException` |
 
-If `registry` is absent, the runner registers **every** name the definition references
+`flows` is optional: the definitions passed to the engine as `flows`, for `invoke.flow`.
+
+If `registry` is absent, the runner registers **every** name the definition and its `flows` reference
 (guards return `true`, services resolve `null`). If `registry` is present, only what it
 lists is registered.
 
@@ -58,7 +61,8 @@ All keys are optional and only listed keys are checked.
 | `formErrors` | `snapshot.formErrors`: field name → `{code, message?}` (§3.10) |
 | `timers` | `snapshot.timers` as `[{state, delay}]`, in firing order (§3.12); `due` is not compared |
 | `actionsCalled` | Named actions called **during this step**, in order |
-| `servicesCalled` | `[{ "src", "input" }]` called during this step (including start, for the first step) |
+| `servicesCalled` | `[{ "src", "input" }]` called during this step (including start, for the first step), in any flow |
+| `child` | The running subflow's snapshot (SPEC §3.7): an object of the snapshot keys above (`state`, `status`, `errorCode`, `context`, `output`, `history`, `formErrors`, `timers`, `child`), checked the same way, or `null` for no subflow |
 
 ### `expectIssues`
 

@@ -79,6 +79,10 @@
             "properties": { "type": { "not": { "const": "compound" } } },
             "not": { "anyOf": [{ "required": ["initial"] }, { "required": ["onDone"] }] }
           }
+        },
+        {
+          "if": { "properties": { "invoke": { "required": ["flow"] } }, "required": ["invoke"] },
+          "then": { "not": { "required": ["form"] } }
         }
       ]
     },
@@ -211,11 +215,13 @@
     },
     "invoke": {
       "type": "object",
-      "required": ["src"],
+      "description": "Calls a service (src) or runs another flow as a subflow (flow), SPEC §3.7.",
+      "oneOf": [{ "required": ["src"] }, { "required": ["flow"] }],
       "additionalProperties": false,
       "properties": {
         "id": { "type": "string" },
         "src": { "$ref": "#/$defs/name" },
+        "flow": { "type": "string", "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]*$" },
         "input": {
           "type": "object",
           "additionalProperties": {

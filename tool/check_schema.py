@@ -19,6 +19,8 @@ for path in sorted((root / "conformance").glob("*.json")):
     fixture = json.loads(path.read_text())
     if "steps" in fixture:
         definitions.append((path.name, fixture["definition"]))
+        for flow in fixture.get("flows", []):
+            definitions.append((f"{path.name} flows/{flow['id']}", flow))
 
 # Shape errors the schema must catch (the engine reports the same codes).
 must_fail = {
@@ -47,6 +49,9 @@ must_fail_states = {
     "delay that is not milliseconds": {"after": {"1s": "done"}},
     "delay with a leading zero": {"after": {"01000": "done"}},
     "final with after": {"type": "final", "after": {"1000": "done"}},
+    "invoke with src and flow": {"invoke": {"src": "load", "flow": "f"}},
+    "invoke with neither": {"invoke": {"onDone": "done"}},
+    "subflow with a form": {"invoke": {"flow": "f"}, "form": {"fields": {"x": {"type": "string"}}}},
 }
 
 failures = 0

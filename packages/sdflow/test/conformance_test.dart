@@ -17,15 +17,21 @@ void main() {
 /// are flushed, and `advance` steps move time forward (conformance/README.md).
 void _run(JsonMap fixture, FakeAsync clock) {
   final definitionJson = fixture['definition'] as JsonMap;
+  final flowsJson =
+      (fixture['flows'] as List<Object?>? ?? const []).cast<JsonMap>();
   final recorder = _Recorder();
   final registry = switch (fixture['registry']) {
     final JsonMap stubs => recorder.fromStubs(stubs),
-    _ => recorder.permissive(definitionJson),
+    _ => recorder.permissive([definitionJson, ...flowsJson]),
   };
+  FlowEngine build({DateTime Function()? now}) =>
+      FlowEngine(FlowDefinition.parse(definitionJson),
+          registry: registry,
+          flows: flowsJson.map(FlowDefinition.parse),
+          now: now ?? () => DateTime.utc(2026));
 
   if (fixture['expectIssues'] case final List<Object?> expected) {
-    final issues = _issuesOf(() =>
-        FlowEngine(FlowDefinition.parse(definitionJson), registry: registry));
+    final issues = _issuesOf(build);
     for (final e in expected.cast<JsonMap>()) {
       expect(
         issues,
@@ -38,8 +44,7 @@ void _run(JsonMap fixture, FakeAsync clock) {
   }
 
   final epoch = DateTime.utc(2026);
-  final engine = FlowEngine(FlowDefinition.parse(definitionJson),
-      registry: registry, now: () => epoch.add(clock.elapsed));
+  final engine = build(now: () => epoch.add(clock.elapsed));
   final start = fixture['start'] as JsonMap? ?? const {};
   engine.start(input: start['input'] as JsonMap? ?? const {});
   clock.flushMicrotasks();
@@ -75,7 +80,22 @@ List<FlowIssue> _issuesOf(void Function() build) {
 
 void _check(
     FlowEngine engine, _Recorder recorder, JsonMap expected, String reason) {
-  final snapshot = engine.snapshot;
+  final actual = <String, Object? Function()>{
+    'canGoBack': () => engine.canGoBack,
+    'actionsCalled': () => recorder.actions,
+    'servicesCalled': () => recorder.services,
+  };
+  for (final e in expected.entries) {
+    if (actual[e.key] case final read?) {
+      expect(read(), equals(e.value), reason: '$reason: ${e.key}');
+    }
+  }
+  _checkSnapshot(engine.snapshot, expected, reason);
+}
+
+/// Checks the snapshot keys of [expected]; `child` recurses into the
+/// running subflow, and `"child": null` asserts there is none.
+void _checkSnapshot(FlowSnapshot snapshot, JsonMap expected, String reason) {
   final actual = <String, Object? Function()>{
     'state': () => snapshot.state,
     'status': () => snapshot.status.name,
@@ -83,18 +103,25 @@ void _check(
     'context': () => snapshot.context,
     'output': () => snapshot.output,
     'history': () => snapshot.history,
-    'canGoBack': () => engine.canGoBack,
     'formErrors': () => {
           for (final e in snapshot.formErrors.entries) e.key: e.value.toJson(),
         },
     'timers': () => [
           for (final t in snapshot.timers) {'state': t.state, 'delay': t.delay},
         ],
-    'actionsCalled': () => recorder.actions,
-    'servicesCalled': () => recorder.services,
   };
   for (final e in expected.entries) {
-    expect(actual[e.key]!(), equals(e.value), reason: '$reason: ${e.key}');
+    if (e.key == 'child') {
+      final child = snapshot.child;
+      if (e.value == null) {
+        expect(child, isNull, reason: '$reason: child');
+      } else {
+        expect(child, isNotNull, reason: '$reason: child');
+        _checkSnapshot(child!, e.value! as JsonMap, '$reason: child');
+      }
+    } else if (actual[e.key] case final read?) {
+      expect(read(), equals(e.value), reason: '$reason: ${e.key}');
+    }
   }
 }
 
@@ -126,7 +153,7 @@ final class _Recorder {
 
   /// Registers every name the definition references: guards pass, services
   /// resolve null.
-  FlowRegistry permissive(JsonMap definition) {
+  FlowRegistry permissive(List<JsonMap> definitions) {
     final guards = <String>{}, actions = <String>{}, services = <String>{};
     void walk(Object? node) {
       if (node is List<Object?>) {
@@ -149,7 +176,9 @@ final class _Recorder {
       }
     }
 
-    walk(definition['states']);
+    for (final definition in definitions) {
+      walk(definition['states']);
+    }
     return FlowRegistry(
       guards: {for (final n in guards) n: (_) => true},
       actions: {

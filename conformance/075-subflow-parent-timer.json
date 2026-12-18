@@ -1,0 +1,122 @@
+{
+  "name": "a timer on the invoking state keeps running and leaving the state stops the subflow",
+  "spec": [
+    "3.12",
+    "5.5"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "checkout",
+    "version": "1",
+    "initial": "cart",
+    "context": {
+      "postcode": "E1"
+    },
+    "states": {
+      "cart": {
+        "on": {
+          "NEXT": "address"
+        }
+      },
+      "address": {
+        "invoke": {
+          "flow": "addr",
+          "input": {
+            "postcode": "/context/postcode",
+            "mode": {
+              "value": "delivery"
+            }
+          },
+          "onDone": {
+            "target": "pay",
+            "actions": [
+              {
+                "type": "assign",
+                "params": {
+                  "path": "/address",
+                  "from": "/event/output"
+                }
+              }
+            ]
+          }
+        },
+        "after": {
+          "1000": "cart"
+        }
+      },
+      "pay": {
+        "on": {
+          "PAY": "paid"
+        }
+      },
+      "paid": {
+        "type": "final"
+      }
+    }
+  },
+  "flows": [
+    {
+      "sdflow": 1,
+      "id": "addr",
+      "version": "1",
+      "initial": "pick",
+      "context": {
+        "line": ""
+      },
+      "states": {
+        "pick": {
+          "after": {
+            "5000": "confirm"
+          }
+        },
+        "confirm": {
+          "on": {
+            "SAVE": "done"
+          }
+        },
+        "done": {
+          "type": "final"
+        }
+      }
+    }
+  ],
+  "steps": [
+    {
+      "send": {
+        "type": "NEXT"
+      },
+      "expect": {
+        "timers": [
+          {
+            "state": "address",
+            "delay": 1000
+          }
+        ],
+        "child": {
+          "state": "pick",
+          "timers": [
+            {
+              "state": "pick",
+              "delay": 5000
+            }
+          ]
+        }
+      }
+    },
+    {
+      "advance": 1000,
+      "expect": {
+        "state": "cart",
+        "timers": [],
+        "child": null
+      }
+    },
+    {
+      "advance": 5000,
+      "expect": {
+        "state": "cart",
+        "child": null
+      }
+    }
+  ]
+}

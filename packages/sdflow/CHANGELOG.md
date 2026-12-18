@@ -1,3 +1,26 @@
+## 0.8.0
+
+- Subflows: an `invoke` can name another flow with `flow` instead of a service with
+  `src` (SPEC §3.7). The subflow starts on the invoke's `input`, keeps its own context,
+  and its `output` reaches `onDone` (or its error `onError`), the way a service result
+  does. Subflows can run subflows.
+- Pass the flows a flow may run to `FlowEngine(..., flows: [...])` and
+  `FlowEngine.restore(..., flows: [...])`. Construction checks every flow reachable from
+  the root: a missing one is `unknown_flow`, one that runs itself through any chain is
+  `flow_cycle`, and each subflow's names are checked against the same registry.
+- One flow for the app: `send`, `back`, `canGoBack`, `changes` and `settled` stay on the
+  root engine. Events reach the deepest running flow first and bubble up through the
+  invoking states; BACK goes back inside the subflow, then out of it (SPEC §5.2, §5.6).
+  Leaving the invoking state stops the subflow and cancels its services and timers.
+- `FlowSnapshot.child` holds the running subflow's snapshot, nested in `toJson`, so
+  restore brings back the step the user was on inside it.
+- `FlowObserver.child` gives each subflow its observer (by default the same one), and
+  `onSubflowStart` / `onSubflowEnd` report its input and output.
+- `FlowDefinition.flowOf` and `leafOf`, for renderers. New warning `unused_view` for a
+  `meta.view` on a state that runs a subflow; `form` is not allowed there.
+- 21 new conformance fixtures; fixtures take `flows`, and `expect.child` checks the
+  subflow's snapshot. `flow.schema.json` covers `invoke.flow`.
+
 ## 0.5.0
 
 - Delayed transitions: a state can have `after`, a map from a delay in milliseconds to

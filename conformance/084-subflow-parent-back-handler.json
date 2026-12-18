@@ -1,0 +1,134 @@
+{
+  "name": "BACK at the subflow's first step goes to the parent's on.BACK when it has one",
+  "spec": [
+    "5.6"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "checkout",
+    "version": "1",
+    "initial": "cart",
+    "context": {
+      "postcode": "E1"
+    },
+    "states": {
+      "cart": {
+        "on": {
+          "NEXT": "address"
+        }
+      },
+      "address": {
+        "invoke": {
+          "flow": "addr",
+          "input": {
+            "postcode": "/context/postcode",
+            "mode": {
+              "value": "delivery"
+            }
+          },
+          "onDone": {
+            "target": "pay",
+            "actions": [
+              {
+                "type": "assign",
+                "params": {
+                  "path": "/address",
+                  "from": "/event/output"
+                }
+              }
+            ]
+          }
+        },
+        "on": {
+          "BACK": "pay"
+        }
+      },
+      "pay": {
+        "on": {
+          "PAY": "paid"
+        }
+      },
+      "paid": {
+        "type": "final"
+      }
+    }
+  },
+  "flows": [
+    {
+      "sdflow": 1,
+      "id": "addr",
+      "version": "1",
+      "initial": "pick",
+      "context": {
+        "line": ""
+      },
+      "states": {
+        "pick": {
+          "on": {
+            "SAVE": {
+              "target": "done",
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/line",
+                    "from": "/event/data/line"
+                  }
+                }
+              ]
+            },
+            "NEXT": "confirm"
+          }
+        },
+        "confirm": {
+          "on": {
+            "SAVE": {
+              "target": "done",
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/line",
+                    "from": "/event/data/line"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "done": {
+          "type": "final",
+          "output": "/context"
+        }
+      }
+    }
+  ],
+  "steps": [
+    {
+      "send": {
+        "type": "NEXT"
+      }
+    },
+    {
+      "send": {
+        "type": "NEXT"
+      }
+    },
+    {
+      "back": true,
+      "expect": {
+        "state": "address",
+        "child": {
+          "state": "pick"
+        }
+      }
+    },
+    {
+      "back": true,
+      "expect": {
+        "state": "pay",
+        "child": null
+      }
+    }
+  ]
+}

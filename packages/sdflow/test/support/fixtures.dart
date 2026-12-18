@@ -26,4 +26,19 @@ const expectKeys = {
   'timers',
   'actionsCalled',
   'servicesCalled',
+  'child',
+};
+
+/// The `expect` keys that describe a snapshot, so they also apply to
+/// `expect.child` (conformance/README.md).
+const snapshotExpectKeys = {
+  'state',
+  'status',
+  'errorCode',
+  'context',
+  'output',
+  'history',
+  'formErrors',
+  'timers',
+  'child',
 };

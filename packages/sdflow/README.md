@@ -79,6 +79,9 @@ render from `definition.metaOf(engine.snapshot.state!)` and rebuild on `engine.c
   an `onDone` when the section finishes (`definition.pathOf(state)`)
 - Delayed transitions (`after`): expiring codes, cooldowns and timeouts that survive a
   restore (`snapshot.timers`)
+- Subflows (`invoke.flow`): a state runs another flow with its own context, input and
+  output; events and BACK reach it first, and its snapshot nests in the parent's
+  (`FlowEngine(..., flows: [...])`, `snapshot.child`)
 - A [JSON Schema](https://github.com/ItsHarun/sdflow/blob/main/flow.schema.json) for editors and server-side checks
 - A [language-neutral conformance suite](https://github.com/ItsHarun/sdflow/tree/main/conformance)
 

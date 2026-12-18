@@ -70,6 +70,19 @@ abstract class FlowObserver {
 
   /// The flow reached a final state.
   void onDone(Object? output) {}
+
+  /// The observer for a subflow that [invokeId] runs (SPEC §3.7). Every
+  /// notification from that flow goes to the returned observer. Defaults to
+  /// this observer; override to tell a subflow's events apart, for example
+  /// by tagging them with [flowId].
+  FlowObserver child(String invokeId, String flowId) => this;
+
+  /// A subflow started, with [input] as its start input.
+  void onSubflowStart(String invokeId, String flowId, JsonMap input) {}
+
+  /// A subflow finished, with its [output] or [error]. Not called for a
+  /// subflow that was stopped because its parent left the invoking state.
+  void onSubflowEnd(String invokeId, {Object? output, FlowErrorInfo? error}) {}
 }
 
 /// Runs one flow instance. Not thread-safe; use from one isolate.
@@ -82,42 +95,114 @@ final class FlowEngine {
   ///
   /// [now] reads the current time for delayed transitions (SPEC §3.12). Tests
   /// can pass a fake clock; the default is the system clock in UTC.
+  ///
+  /// [flows] are the definitions the flow may run as subflows, at any depth,
+  /// found by their id (SPEC §3.7). Throws [ArgumentError] if two share an
+  /// id, and [FlowDefinitionException] if a reachable flow invokes one that
+  /// is not given, invokes itself through any chain (`flow_cycle`), or
+  /// references a name [registry] does not have.
   FlowEngine(this.definition,
       {required this.registry,
       this.observer,
-      DateTime Function() now = _utcNow})
-      : _now = now {
+      DateTime Function() now = _utcNow,
+      Iterable<FlowDefinition> flows = const []})
+      : _now = now,
+        _parent = null,
+        flows = _index(flows) {
     for (final name in _builtinActions) {
       if (registry.actions.containsKey(name)) {
         throw ArgumentError.value(
             name, 'registry.actions', 'collides with a built-in action');
       }
     }
-    final issues = [
-      for (final state in definition._states.values)
-        for (final (ref, kind) in state.refs)
-          if (_isMissing(ref, kind))
-            FlowIssue('unknown_${kind.name}', ref.path,
-                '"${ref.name}" is not a registered ${kind.name}'),
-    ];
+    final issues = _check();
     if (issues.isNotEmpty) {
       throw FlowDefinitionException(List.unmodifiable(issues));
     }
   }
 
+  /// A subflow's engine, run by [parent]. Checked by the root's constructor.
+  FlowEngine._child(this.definition, FlowEngine parent, this.observer)
+      : registry = parent.registry,
+        flows = parent.flows,
+        _now = parent._now,
+        _parent = parent;
+
   /// Rebuilds an engine from a [snapshot]. If the flow is active in a state
   /// with an `invoke`, the service starts again: services must tolerate
-  /// being called twice.
+  /// being called twice. A running subflow is rebuilt from
+  /// [FlowSnapshot.child] the same way.
   ///
-  /// Throws [FlowRestoreException] if the snapshot is for another flow,
-  /// another version, or a state the definition does not have.
+  /// Throws [FlowRestoreException] if the snapshot, or a subflow's, is for
+  /// another flow, another version, or a state the definition does not have.
   factory FlowEngine.restore(
     FlowDefinition definition,
     FlowSnapshot snapshot, {
     required FlowRegistry registry,
     FlowObserver? observer,
     DateTime Function() now = _utcNow,
+    Iterable<FlowDefinition> flows = const [],
   }) {
+    final engine = FlowEngine(definition,
+        registry: registry, observer: observer, now: now, flows: flows);
+    try {
+      engine._resume(snapshot);
+    } on FlowRestoreException {
+      // Timers already scheduled must not outlive an engine nobody holds.
+      engine.dispose();
+      rethrow;
+    }
+    return engine;
+  }
+
+  static Map<String, FlowDefinition> _index(Iterable<FlowDefinition> flows) {
+    final byId = <String, FlowDefinition>{};
+    for (final flow in flows) {
+      if (byId.containsKey(flow.id)) {
+        throw ArgumentError.value(flow.id, 'flows', 'has two flows with id');
+      }
+      byId[flow.id] = flow;
+    }
+    return Map.unmodifiable(byId);
+  }
+
+  /// Checks the names and subflows used by [definition] and, recursively,
+  /// by every flow it can run (SPEC §6).
+  List<FlowIssue> _check() {
+    final issues = <FlowIssue>[];
+    final checked = <String>{};
+    void visit(FlowDefinition flow, List<String> chain) {
+      final where =
+          identical(flow, definition) ? '' : ' (in flow "${flow.id}")';
+      for (final state in flow._states.values) {
+        for (final (ref, kind) in state.refs) {
+          if (_isMissing(ref, kind)) {
+            issues.add(FlowIssue('unknown_${kind.name}', ref.path,
+                '"${ref.name}" is not a registered ${kind.name}$where'));
+          }
+        }
+        final invoke = state.invoke;
+        final id = invoke?.flow;
+        if (invoke == null || id == null) continue;
+        if (chain.contains(id)) {
+          issues.add(FlowIssue('flow_cycle', invoke.flowPath,
+              '${[...chain, id].join(' → ')} runs itself$where'));
+        } else if (flows[id] case final child?) {
+          if (checked.add(id)) visit(child, [...chain, id]);
+        } else {
+          issues.add(FlowIssue('unknown_flow', invoke.flowPath,
+              '"$id" is not one of the flows given to the engine$where'));
+        }
+      }
+    }
+
+    visit(definition, [definition.id]);
+    return issues;
+  }
+
+  /// Loads [snapshot] into this engine and, for a running subflow, into a
+  /// new child engine.
+  void _resume(FlowSnapshot snapshot) {
     if (snapshot.flowId != definition.id ||
         snapshot.flowVersion != definition.version) {
       throw FlowRestoreException(
@@ -134,22 +219,41 @@ final class FlowEngine {
       throw const FlowRestoreException(
           'snapshot refers to a state the definition does not have');
     }
-    final engine =
-        FlowEngine(definition, registry: registry, observer: observer, now: now)
-          .._status = snapshot.status
-          .._state = state
-          .._context = copyJson(snapshot.context) as JsonMap
-          .._history = [...snapshot.history]
-          .._output = snapshot.output
-          .._error = snapshot.error
-          .._formErrors = snapshot.formErrors;
-    if (engine._status == FlowStatus.active) {
-      engine._restoreTimers(snapshot);
-      if (engine._node.invoke != null) {
-        engine._startInvoke(engine._node, const FlowEvent._('sdflow.restore'));
-      }
+    _status = snapshot.status;
+    _state = state;
+    _context = copyJson(snapshot.context) as JsonMap;
+    _history = [...snapshot.history];
+    _output = snapshot.output;
+    _error = snapshot.error;
+    _formErrors = snapshot.formErrors;
+    final invoke = _status == FlowStatus.active ? _node.invoke : null;
+    final saved = snapshot.child;
+    if (saved != null &&
+        (invoke?.flow == null || saved.status != FlowStatus.active)) {
+      throw const FlowRestoreException(
+          'a subflow snapshot must be active, under a state that runs a flow');
     }
-    return engine;
+    if (_status != FlowStatus.active) return;
+    _restoreTimers(snapshot);
+    if (invoke == null) return;
+    if (saved != null) {
+      final child = _newChild(invoke);
+      _child = child;
+      child._resume(saved);
+      // A subflow below it may have started again and ended at once.
+      if (child._status != FlowStatus.active) {
+        _guarded(() {
+          _childFinished(child);
+          return true;
+        });
+      }
+      return;
+    }
+    // A subflow with no saved snapshot starts again, like a service.
+    _guarded(() {
+      _startInvoke(_node, const FlowEvent._('sdflow.restore'));
+      return true;
+    });
   }
 
   /// The definition this engine runs.
@@ -160,6 +264,19 @@ final class FlowEngine {
 
   /// Receives notifications. May be null.
   final FlowObserver? observer;
+
+  /// The flows [definition] may run as subflows, by id (SPEC §3.7).
+  final Map<String, FlowDefinition> flows;
+
+  /// The engine running this one as a subflow; null for the root.
+  final FlowEngine? _parent;
+
+  /// The engine the app holds. It owns the event queue, the [changes]
+  /// stream and [settled]; subflows route through it.
+  late final FlowEngine _root = _parent?._root ?? this;
+
+  /// The running subflow, if the current state invokes a flow.
+  FlowEngine? _child;
 
   FlowStatus _status = FlowStatus.idle;
   String? _state;
@@ -196,17 +313,21 @@ final class FlowEngine {
     if (!isJson(input)) {
       throw ArgumentError.value(input, 'input', 'must be JSON');
     }
-    _context = deepMerge(definition._context, input);
-    _status = FlowStatus.active;
     _step(() {
-      final leaf = definition._leafOf(definition.initial);
-      _enter([
-        for (final k in definition._lineage(leaf).toList().reversed)
-          definition._states[k]!,
-      ], const FlowEvent._('sdflow.init'), from: null);
+      _begin(input);
       return true;
     });
     _drain();
+  }
+
+  void _begin(JsonMap input) {
+    _context = deepMerge(definition._context, input);
+    _status = FlowStatus.active;
+    final leaf = definition._leafOf(definition.initial);
+    _enter([
+      for (final k in definition._lineage(leaf).toList().reversed)
+        definition._states[k]!,
+    ], const FlowEvent._('sdflow.init'), from: null);
   }
 
   /// Sends [event]. Events are processed one at a time, in order; an event
@@ -235,10 +356,16 @@ final class FlowEngine {
   /// Sends `BACK` (SPEC §5.6).
   void back() => send(const FlowEvent('BACK'));
 
-  /// Whether [back] would move the flow.
+  /// Whether [back] would move the flow. A running subflow is asked first
+  /// (SPEC §5.6).
   bool get canGoBack {
     if (_status != FlowStatus.active) return false;
-    return _handles('BACK') || (_node.allowBack && _history.isNotEmpty);
+    for (final e in _chain.toList().reversed) {
+      if (e._handles('BACK')) return true;
+      if (!e._node.allowBack) return false;
+      if (e._history.isNotEmpty) return true;
+    }
+    return false;
   }
 
   /// The current state of the flow.
@@ -257,12 +384,14 @@ final class FlowEngine {
           for (final t in _timers)
             if (!t.fired) FlowTimer(t.state, t.delay, t.due),
         ]),
+        child: _child?.snapshot,
       );
 
   /// Emits a snapshot after every event that changed the flow.
   Stream<FlowSnapshot> get changes => _changes.stream;
 
-  /// Completes when no event is queued and no service is in flight.
+  /// Completes when no event is queued and no service is in flight, in this
+  /// flow or a subflow.
   Future<void> get settled {
     if (_disposed || _isIdle) return Future.value();
     final waiter = Completer<void>();
@@ -292,6 +421,13 @@ final class FlowEngine {
       definition._lineage(_state!).map((k) => definition._states[k]!);
 
   bool _handles(String type) => _active.any((s) => s.on.containsKey(type));
+
+  /// This engine and its running subflows, outermost first.
+  Iterable<FlowEngine> get _chain sync* {
+    for (FlowEngine? e = this; e != null; e = e._child) {
+      yield e;
+    }
+  }
 
   bool get _isIdle => _pending == 0 && _queue.isEmpty && !_stepping;
 
@@ -336,27 +472,101 @@ final class FlowEngine {
     _waiters.clear();
   }
 
+  /// Runs one queued item on the root. Timers and service results go to the
+  /// engine that started them; app events go to the deepest flow first.
   bool _process(_Queued queued) {
+    final target = queued.engine ?? this;
+    if (queued.timer == null && queued.token == null) {
+      return _deliver(queued.event);
+    }
+    if (target._disposed || target._status != FlowStatus.active) return false;
+    final changed = target._guarded(() => switch (queued.timer) {
+          final timer? => target._processTimer(timer),
+          null => target._processResult(target._node, queued),
+        });
+    return _propagate(target) || changed;
+  }
+
+  /// Offers [event] to the deepest running flow, then to each flow above it
+  /// from its invoking state (SPEC §5.2). Reports it unhandled once, from
+  /// the flow where it started, if no flow takes it.
+  bool _deliver(FlowEvent event) {
+    final chain = _chain.toList();
+    var changed = false;
+    for (final e in chain.reversed) {
+      var stop = true; // also when the step halts
+      changed = e._guarded(() {
+            final (taken, stateChanged) = e._handle(event);
+            stop = taken;
+            return stateChanged;
+          }) ||
+          changed;
+      if (stop) return _propagate(e) || changed;
+    }
+    final origin = chain.last;
+    origin._notify((o) => o.onUnhandled(origin._state!, event));
+    return changed;
+  }
+
+  /// Handles [event] in this flow. Returns whether it stops here and
+  /// whether the flow changed; an event that does not stop bubbles to the
+  /// flow above, if any.
+  (bool, bool) _handle(FlowEvent event) {
     final node = _node;
-    final event = queued.event;
-    if (queued.timer case final timer?) return _processTimer(timer);
-    if (queued.token != null) return _processResult(node, queued);
     if (event.type == 'BACK' && !_handles('BACK')) {
-      return _processBack(node, event);
+      if (!node.allowBack) {
+        _notify((o) => o.onUnhandled(node.key, event));
+        return (true, false); // a flow that forbids leaving keeps the user
+      }
+      if (_history.isEmpty) return (false, false);
+      final previous = _history.removeLast();
+      _move(node, previous, const [], event, record: false);
+      return (true, true);
     }
     final form = node.form;
     final submitted = form != null && event.type == form.event;
-    if (submitted && !_submit(node, form, event)) return true;
+    if (submitted && !_submit(node, form, event)) return (true, true);
     // Events bubble from the leaf up through its compound states (SPEC §5.2).
     for (final source in _active) {
       final transition = _select(source.on[event.type] ?? const [], event);
       if (transition != null) {
         _take(source, transition, event);
-        return true;
+        return (true, true);
       }
     }
-    _notify((o) => o.onUnhandled(node.key, event));
-    return submitted; // a valid submit saved its values
+    if (event.type == 'BACK') {
+      // A flow with an on.BACK owns BACK, as it owns its history (§5.6).
+      _notify((o) => o.onUnhandled(node.key, event));
+      return (true, false);
+    }
+    return (false, submitted); // a valid submit saved its values
+  }
+
+  /// After [from] ran, lets each parent react to a subflow that finished.
+  static bool _propagate(FlowEngine from) {
+    var changed = false;
+    for (var c = from; c._status != FlowStatus.active;) {
+      final parent = c._parent;
+      if (parent == null || !identical(parent._child, c)) break;
+      changed = true;
+      parent._guarded(() {
+        parent._childFinished(c);
+        return true;
+      });
+      c = parent;
+    }
+    return changed;
+  }
+
+  /// Runs [body] for this engine. A failure of this flow ends [body] and
+  /// counts as a change; a failure of another flow passes through.
+  bool _guarded(bool Function() body) {
+    try {
+      return body();
+    } on _Halt catch (halt) {
+      if (!identical(halt.engine, this)) rethrow;
+      return true;
+    }
   }
 
   /// Checks a form submit (SPEC §3.10). Valid values are saved to context;
@@ -377,16 +587,6 @@ final class FlowEngine {
       _fail(FlowErrorInfo(
           'assign_conflict', 'form cannot write context at "$pointer"'));
     }
-    return true;
-  }
-
-  bool _processBack(_State node, FlowEvent event) {
-    if (!node.allowBack || _history.isEmpty) {
-      _notify((o) => o.onUnhandled(node.key, event));
-      return false;
-    }
-    final previous = _history.removeLast();
-    _move(node, previous, const [], event, record: false);
     return true;
   }
 
@@ -412,7 +612,11 @@ final class FlowEngine {
     final active = _invoke;
     if (active == null || active.token != queued.token) return false;
     _invoke = null;
-    final event = queued.event;
+    return _finishInvoke(node, queued.event);
+  }
+
+  /// Takes the invoke's `onDone` or `onError` for a result (SPEC §5.5).
+  bool _finishInvoke(_State node, FlowEvent event) {
     final failure = event.error;
     final candidates =
         failure == null ? node.invoke!.onDone : node.invoke!.onError;
@@ -567,7 +771,7 @@ final class FlowEngine {
   }
 
   void _countEventless() {
-    if (++_alwaysCount > _maxAlwaysPerStep) {
+    if (++_root._alwaysCount > _maxAlwaysPerStep) {
       _fail(const FlowErrorInfo('always_loop',
           'more than $_maxAlwaysPerStep eventless transitions in one step'));
     }
@@ -581,8 +785,9 @@ final class FlowEngine {
     timer.timer = Timer(wait.isNegative ? Duration.zero : wait, () {
       if (_disposed || timer.cancelled) return;
       timer.fired = true;
-      _queue.add(_Queued(_timerEvent(timer), timer: timer));
-      _drain();
+      _root
+        .._queue.add(_Queued(_timerEvent(timer), timer: timer, engine: this))
+        .._drain();
     });
     _timers
       ..add(timer)
@@ -671,16 +876,18 @@ final class FlowEngine {
     final input = copyJson({
       for (final e in invoke.input.entries) e.key: e.value.resolve(scope),
     }, frozen: true) as JsonMap;
+    final src = invoke.src;
+    if (src == null) return _startChild(node, invoke, input);
     final active =
         _ActiveInvoke(++_invokeSeq, invoke.id, CancellationSignal._());
     _invoke = active;
-    _pending++;
+    _root._pending++;
     _notify((o) => o.onInvokeStart(invoke.id, input));
 
     Future<Object?> result;
     try {
-      result = registry
-          .services[invoke.src.name]!(ServiceArgs._(input, active.signal));
+      result =
+          registry.services[src.name]!(ServiceArgs._(input, active.signal));
     } catch (error) {
       result = Future.error(error);
     }
@@ -691,7 +898,8 @@ final class FlowEngine {
   }
 
   void _complete(_ActiveInvoke active, Object? output, FlowErrorInfo? error) {
-    _pending--;
+    final root = _root;
+    root._pending--;
     if (!_disposed && !active.signal.isCancelled) {
       final failure = error ??
           (isJson(output)
@@ -700,20 +908,69 @@ final class FlowEngine {
                   'service "${active.id}" returned a value that is not JSON'));
       _notify((o) => o.onInvokeEnd(active.id,
           output: failure == null ? output : null, error: failure));
-      _queue.add(_Queued(
+      root._queue.add(_Queued(
         token: active.token,
+        engine: this,
         failure == null
             ? FlowEvent._('sdflow.done.${active.id}',
                 output: copyJson(output, frozen: true))
             : FlowEvent._('sdflow.error.${active.id}', error: failure),
       ));
     }
-    _drain();
+    root._drain();
   }
 
   void _cancelInvoke() {
     _invoke?.signal._cancel();
     _invoke = null;
+    _child?.dispose();
+    _child = null;
+  }
+
+  // ---------------------------------------------------------------- subflows
+
+  /// Starts the subflow [invoke] names (SPEC §3.7). A subflow that ends at
+  /// once is handled at once.
+  void _startChild(_State node, _Invoke invoke, JsonMap input) {
+    final child = _newChild(invoke);
+    _child = child;
+    _notify((o) => o.onSubflowStart(invoke.id, child.definition.id, input));
+    child._guarded(() {
+      child._begin(input);
+      return true;
+    });
+    if (child._status != FlowStatus.active) _childFinished(child);
+  }
+
+  FlowEngine _newChild(_Invoke invoke) {
+    final definition = flows[invoke.flow]!;
+    var o = observer;
+    if (o != null) {
+      try {
+        o = o.child(invoke.id, definition.id);
+      } catch (_) {
+        // SPEC §4.5: observer failures must never break a flow.
+      }
+    }
+    return FlowEngine._child(definition, this, o);
+  }
+
+  /// The running subflow reached a final state or failed: take the invoke's
+  /// `onDone` or `onError` in the same step (SPEC §5.5).
+  void _childFinished(FlowEngine child) {
+    final node = _node;
+    final id = node.invoke!.id;
+    final error = child._status == FlowStatus.error ? child._error : null;
+    final output = error == null ? child._output : null;
+    _child = null;
+    child.dispose();
+    _notify((o) => o.onSubflowEnd(id, output: output, error: error));
+    _countEventless();
+    _finishInvoke(
+        node,
+        error == null
+            ? FlowEvent._('sdflow.done.$id', output: output)
+            : FlowEvent._('sdflow.error.$id', error: error));
   }
 
   static DateTime _utcNow() => DateTime.now().toUtc();
@@ -736,7 +993,7 @@ final class FlowEngine {
     _cancelInvoke();
     _cancelTimers();
     _notify((o) => o.onError(info));
-    throw const _Halt();
+    throw _Halt(this);
   }
 
   void _notify(void Function(FlowObserver o) call) {
@@ -758,9 +1015,13 @@ final class FlowEngine {
 }
 
 final class _Queued {
-  _Queued(this.event, {this.token, this.timer});
+  _Queued(this.event, {this.token, this.timer, this.engine});
 
   final FlowEvent event;
+
+  /// For timers and service results: the engine (root or subflow) that
+  /// started them. Null for app events, which go to the root.
+  final FlowEngine? engine;
 
   /// Set for service results: the invoke they belong to.
   final int? token;
@@ -798,5 +1059,8 @@ final class _ActiveInvoke {
 
 /// Unwinds the current macrostep after [FlowEngine._fail].
 final class _Halt implements Exception {
-  const _Halt();
+  const _Halt(this.engine);
+
+  /// The engine that failed.
+  final FlowEngine engine;
 }

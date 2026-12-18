@@ -103,6 +103,20 @@ final class FlowDefinition {
   /// Throws [ArgumentError] if [state] is not a state of this definition.
   FlowForm? formOf(String state) => _nodeOf(state).form;
 
+  /// The id of the flow [state] runs as a subflow (SPEC §3.7), or null.
+  ///
+  /// Throws [ArgumentError] if [state] is not a state of this definition.
+  String? flowOf(String state) => _nodeOf(state).invoke?.flow;
+
+  /// The state entered when [state] is entered: [state] itself, or for a
+  /// compound state its `initial` child, recursively (SPEC §3.11).
+  ///
+  /// Throws [ArgumentError] if [state] is not a state of this definition.
+  String leafOf(String state) {
+    _nodeOf(state);
+    return _leafOf(state);
+  }
+
   _State _nodeOf(String state) =>
       _states[state] ??
       (throw ArgumentError.value(state, 'state', 'is not a state of "$id"'));
@@ -176,13 +190,23 @@ final class _Invoke {
   _Invoke({
     required this.id,
     required this.src,
+    required this.flow,
+    required this.flowPath,
     required this.input,
     required this.onDone,
     required this.onError,
   });
 
   final String id;
-  final _Ref src;
+
+  /// The service to call, or null when this invokes a [flow].
+  final _Ref? src;
+
+  /// The id of the flow to run (SPEC §3.7), or null for a service.
+  final String? flow;
+
+  /// JSON Pointer of `flow`, for issues.
+  final String flowPath;
   final Map<String, _Input> input;
   final List<_Transition> onDone;
   final List<_Transition> onError;
@@ -253,7 +277,7 @@ final class _State {
     for (final a in [...entry, ...exit]) {
       yield (a, _RefKind.action);
     }
-    if (invoke case final invoke?) yield (invoke.src, _RefKind.service);
+    if (invoke?.src case final src?) yield (src, _RefKind.service);
   }
 }
 
@@ -471,6 +495,15 @@ final class _Parser {
       }
     }
 
+    final invoke = raw.containsKey('invoke')
+        ? _invoke(raw['invoke'], '$path/invoke', key)
+        : null;
+    if (invoke?.flow != null && raw.containsKey('form')) {
+      // The child's pages take this state's place (SPEC §3.7).
+      _add('invalid_value', '$path/form',
+          'a state that invokes a flow cannot have a form');
+    }
+
     final node = _State(
       key: key,
       parent: parent?.key,
@@ -483,9 +516,7 @@ final class _Parser {
       after: isFinal ? const {} : _after(raw['after'], '$path/after'),
       entry: _refs(raw['entry'], '$path/entry'),
       exit: _refs(raw['exit'], '$path/exit'),
-      invoke: raw.containsKey('invoke')
-          ? _invoke(raw['invoke'], '$path/invoke', key)
-          : null,
+      invoke: invoke,
       form: raw.containsKey('form') && !isFinal
           ? _FormParser(_add).parse(raw['form'], '$path/form')
           : null,
@@ -669,18 +700,36 @@ final class _Parser {
       _add('invalid_value', path, 'must be an object');
       return null;
     }
-    _keys(raw, path, const {'id', 'src', 'input', 'onDone', 'onError'});
-    final src = raw['src'];
-    if (src is! String) {
-      _add(src == null ? 'missing_field' : 'invalid_value', '$path/src',
-          'needs a service name');
+    _keys(raw, path, const {'id', 'src', 'flow', 'input', 'onDone', 'onError'});
+    final src = raw['src'], flow = raw['flow'];
+    if (src != null && flow != null) {
+      _add('invalid_value', path, 'needs exactly one of src and flow');
       return null;
     }
-    if (!_refPattern.hasMatch(src)) {
-      _add('invalid_name', '$path/src',
-          'names must match ${_refPattern.pattern}');
+    final String name;
+    if (flow != null) {
+      if (flow is! String) {
+        _add('invalid_value', '$path/flow', 'needs a flow id');
+        return null;
+      }
+      if (!_flowIdPattern.hasMatch(flow)) {
+        _add('invalid_name', '$path/flow',
+            'flow ids must match ${_flowIdPattern.pattern}');
+      }
+      name = flow;
+    } else {
+      if (src is! String) {
+        _add(src == null ? 'missing_field' : 'invalid_value', '$path/src',
+            'needs a service name, or a flow id under "flow"');
+        return null;
+      }
+      if (!_refPattern.hasMatch(src)) {
+        _add('invalid_name', '$path/src',
+            'names must match ${_refPattern.pattern}');
+      }
+      name = src;
     }
-    final id = raw['id'] ?? '$stateKey.$src';
+    final id = raw['id'] ?? '$stateKey.$name';
     if (id is! String) {
       _add('invalid_value', '$path/id', 'must be a string');
       return null;
@@ -710,7 +759,9 @@ final class _Parser {
 
     return _Invoke(
       id: id,
-      src: _Ref(src, const {}, '$path/src'),
+      src: src is String ? _Ref(src, const {}, '$path/src') : null,
+      flow: flow as String?,
+      flowPath: '$path/flow',
       input: Map.unmodifiable(input),
       onDone: _transitions(raw['onDone'], '$path/onDone'),
       onError: _transitions(raw['onError'], '$path/onError'),
@@ -801,6 +852,10 @@ final class _Parser {
             states.values.any((c) => c.parent == s.key && c.isFinal))
           FlowIssue('unhandled_done', path(s),
               '"${s.key}" has a final child but no onDone'),
+      for (final s in states.values)
+        if (s.invoke?.flow != null && s.meta.containsKey('view'))
+          FlowIssue('unused_view', '${path(s)}/meta/view',
+              'the pages of flow "${s.invoke!.flow}" are shown instead'),
       if (!states.values.any((s) => s.isFinal))
         const FlowIssue(
             'no_final_state', '/states', 'the flow has no final state'),

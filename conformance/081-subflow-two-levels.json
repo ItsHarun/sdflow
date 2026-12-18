@@ -1,0 +1,182 @@
+{
+  "name": "a subflow can run a subflow, and results pass up one level at a time",
+  "spec": [
+    "3.7",
+    "5.5",
+    "5.6"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "checkout",
+    "version": "1",
+    "initial": "cart",
+    "context": {
+      "postcode": "E1"
+    },
+    "states": {
+      "cart": {
+        "on": {
+          "NEXT": "address"
+        }
+      },
+      "address": {
+        "invoke": {
+          "flow": "addr",
+          "input": {
+            "postcode": "/context/postcode",
+            "mode": {
+              "value": "delivery"
+            }
+          },
+          "onDone": {
+            "target": "pay",
+            "actions": [
+              {
+                "type": "assign",
+                "params": {
+                  "path": "/address",
+                  "from": "/event/output"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "pay": {
+        "on": {
+          "PAY": "paid"
+        }
+      },
+      "paid": {
+        "type": "final"
+      }
+    }
+  },
+  "flows": [
+    {
+      "sdflow": 1,
+      "id": "addr",
+      "version": "1",
+      "initial": "pick",
+      "context": {
+        "line": ""
+      },
+      "states": {
+        "pick": {
+          "on": {
+            "LOOKUP": "lookup"
+          }
+        },
+        "lookup": {
+          "invoke": {
+            "flow": "geo",
+            "onDone": {
+              "target": "done",
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/line",
+                    "from": "/event/output"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "done": {
+          "type": "final",
+          "output": "/context"
+        }
+      }
+    },
+    {
+      "sdflow": 1,
+      "id": "geo",
+      "version": "1",
+      "initial": "ask",
+      "states": {
+        "ask": {
+          "on": {
+            "FOUND": {
+              "target": "found",
+              "actions": [
+                {
+                  "type": "assign",
+                  "params": {
+                    "path": "/hit",
+                    "from": "/event/data/hit"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "found": {
+          "type": "final",
+          "output": "/context/hit"
+        }
+      }
+    }
+  ],
+  "steps": [
+    {
+      "send": {
+        "type": "NEXT"
+      }
+    },
+    {
+      "send": {
+        "type": "LOOKUP"
+      },
+      "expect": {
+        "state": "address",
+        "child": {
+          "state": "lookup",
+          "history": [
+            "pick"
+          ],
+          "child": {
+            "state": "ask",
+            "history": []
+          }
+        }
+      }
+    },
+    {
+      "back": true,
+      "expect": {
+        "state": "address",
+        "child": {
+          "state": "pick",
+          "child": null
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "LOOKUP"
+      }
+    },
+    {
+      "send": {
+        "type": "FOUND",
+        "data": {
+          "hit": "2 Low Rd"
+        }
+      },
+      "expect": {
+        "state": "pay",
+        "child": null,
+        "context": {
+          "postcode": "E1",
+          "address": {
+            "line": "2 Low Rd",
+            "postcode": "E1",
+            "mode": "delivery"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,131 @@
+{
+  "name": "a rejected form submit in a subflow stops there and does not bubble",
+  "spec": [
+    "3.10",
+    "5.2"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "checkout",
+    "version": "1",
+    "initial": "cart",
+    "context": {
+      "postcode": "E1"
+    },
+    "states": {
+      "cart": {
+        "on": {
+          "NEXT": "address"
+        }
+      },
+      "address": {
+        "invoke": {
+          "flow": "addr",
+          "input": {
+            "postcode": "/context/postcode",
+            "mode": {
+              "value": "delivery"
+            }
+          },
+          "onDone": {
+            "target": "pay",
+            "actions": [
+              {
+                "type": "assign",
+                "params": {
+                  "path": "/address",
+                  "from": "/event/output"
+                }
+              }
+            ]
+          }
+        },
+        "on": {
+          "SUBMIT": "cart"
+        }
+      },
+      "pay": {
+        "on": {
+          "PAY": "paid"
+        }
+      },
+      "paid": {
+        "type": "final"
+      }
+    }
+  },
+  "flows": [
+    {
+      "sdflow": 1,
+      "id": "addr",
+      "version": "1",
+      "initial": "pick",
+      "context": {
+        "line": ""
+      },
+      "states": {
+        "pick": {
+          "form": {
+            "fields": {
+              "line": {
+                "type": "string",
+                "required": true,
+                "bind": "/line"
+              }
+            }
+          },
+          "on": {
+            "SUBMIT": "done"
+          }
+        },
+        "done": {
+          "type": "final",
+          "output": "/context"
+        }
+      }
+    }
+  ],
+  "steps": [
+    {
+      "send": {
+        "type": "NEXT"
+      }
+    },
+    {
+      "send": {
+        "type": "SUBMIT",
+        "data": {}
+      },
+      "expect": {
+        "state": "address",
+        "child": {
+          "state": "pick",
+          "formErrors": {
+            "line": {
+              "code": "required"
+            }
+          }
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "SUBMIT",
+        "data": {
+          "line": "1 High St"
+        }
+      },
+      "expect": {
+        "state": "pay",
+        "context": {
+          "postcode": "E1",
+          "address": {
+            "line": "1 High St",
+            "postcode": "E1",
+            "mode": "delivery"
+          }
+        }
+      }
+    }
+  ]
+}

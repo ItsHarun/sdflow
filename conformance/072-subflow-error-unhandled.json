@@ -1,0 +1,97 @@
+{
+  "name": "a subflow that fails with no onError stops the parent with the same error",
+  "spec": [
+    "3.7",
+    "5.5"
+  ],
+  "definition": {
+    "sdflow": 1,
+    "id": "checkout",
+    "version": "1",
+    "initial": "cart",
+    "context": {
+      "postcode": "E1"
+    },
+    "states": {
+      "cart": {
+        "on": {
+          "NEXT": "address"
+        }
+      },
+      "address": {
+        "invoke": {
+          "flow": "addr",
+          "input": {
+            "postcode": "/context/postcode",
+            "mode": {
+              "value": "delivery"
+            }
+          },
+          "onDone": {
+            "target": "pay",
+            "actions": [
+              {
+                "type": "assign",
+                "params": {
+                  "path": "/address",
+                  "from": "/event/output"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "pay": {
+        "on": {
+          "PAY": "paid"
+        }
+      },
+      "paid": {
+        "type": "final"
+      }
+    }
+  },
+  "flows": [
+    {
+      "sdflow": 1,
+      "id": "addr",
+      "version": "1",
+      "initial": "pick",
+      "context": {
+        "line": ""
+      },
+      "states": {
+        "pick": {
+          "invoke": {
+            "src": "geocode"
+          }
+        },
+        "done": {
+          "type": "final"
+        }
+      }
+    }
+  ],
+  "registry": {
+    "services": {
+      "geocode": {
+        "reject": {
+          "code": "geo_down"
+        }
+      }
+    }
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "NEXT"
+      },
+      "expect": {
+        "state": "address",
+        "status": "error",
+        "errorCode": "geo_down",
+        "child": null
+      }
+    }
+  ]
+}

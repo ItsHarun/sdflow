@@ -99,6 +99,7 @@ final class FlowSnapshot {
     required this.meta,
     this.formErrors = const {},
     this.timers = const [],
+    this.child,
     bool hasTimers = true,
   }) : _hasTimers = hasTimers;
 
@@ -109,6 +110,7 @@ final class FlowSnapshot {
     final meta = json['meta'];
     final formErrors = json['formErrors'];
     final timers = json['timers'];
+    final child = json['child'];
     return FlowSnapshot._(
       flowId: _field<String>(json, 'flowId'),
       flowVersion: _field<String>(json, 'flowVersion'),
@@ -137,6 +139,11 @@ final class FlowSnapshot {
               ? FlowTimer.fromJson(t)
               : throw const FormatException('"timers" must hold objects')))
           : const [],
+      child: switch (child) {
+        null => null,
+        final JsonMap c => FlowSnapshot.fromJson(c),
+        _ => throw const FormatException('"child" must be an object'),
+      },
       hasTimers: timers != null,
     );
   }
@@ -176,6 +183,11 @@ final class FlowSnapshot {
   /// Running delayed transitions (SPEC §3.12), in the order they will fire.
   final List<FlowTimer> timers;
 
+  /// The running subflow's snapshot, if the current state invokes a flow
+  /// (SPEC §4.4). Its fields are the subflow's own; walk [child] down to
+  /// find the step the user is on.
+  final FlowSnapshot? child;
+
   /// False for a snapshot written before timers were recorded (0.4 or
   /// older): restoring it starts the active states' timers afresh.
   final bool _hasTimers;
@@ -195,6 +207,7 @@ final class FlowSnapshot {
           for (final e in formErrors.entries) e.key: e.value.toJson(),
         },
         'timers': [for (final t in timers) t.toJson()],
+        if (child case final child?) 'child': child.toJson(),
       };
 }
 

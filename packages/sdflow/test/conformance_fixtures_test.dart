@@ -35,6 +35,15 @@ void main() {
             lessThan(2));
         final expectations = s['expect'] as Map<String, Object?>? ?? const {};
         expect(expectations.keys, everyElement(isIn(expectKeys)));
+        for (var c = expectations['child']; c != null;) {
+          final child = c as Map<String, Object?>;
+          expect(child.keys, everyElement(isIn(snapshotExpectKeys)));
+          c = child['child'];
+        }
+      }
+
+      for (final flow in (fixture['flows'] as List<Object?>? ?? const [])) {
+        expect(flow, isA<Map<String, Object?>>());
       }
 
       for (final issue
@@ -51,6 +60,7 @@ const _fixtureKeys = {
   'name',
   'spec',
   'definition',
+  'flows',
   'registry',
   'start',
   'steps',
