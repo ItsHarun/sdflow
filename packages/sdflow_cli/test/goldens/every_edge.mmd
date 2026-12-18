@@ -1,0 +1,21 @@
+stateDiagram-v2
+  [*] --> start
+  start
+  state section {
+    [*] --> sending
+    sending
+    sent
+    sent --> [*]
+    sending --> sent: always [skip]
+    sending --> sent: done
+  }
+  state "end" as end_
+  end_ --> [*]
+  start --> section: NEXT [isNew]
+  start --> section: NEXT [minAge]
+  start --> end_: NEXT [expression]
+  start --> start: TICK
+  start --> end_: after 1500ms
+  section --> start: CANCEL
+  section --> end_: done
+  sending --> start: error

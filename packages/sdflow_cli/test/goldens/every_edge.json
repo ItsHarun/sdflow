@@ -1,0 +1,32 @@
+{
+  "sdflow": 1,
+  "id": "every_edge",
+  "version": "1",
+  "initial": "start",
+  "states": {
+    "start": {
+      "on": {
+        "NEXT": [
+          { "target": "section", "guard": "isNew" },
+          { "target": "section", "guard": { "type": "minAge", "params": { "min": 18 } } },
+          { "target": "end", "guard": { "<": [{ "var": "context.age" }, 18] } }
+        ],
+        "TICK": { "actions": "track" }
+      },
+      "after": { "1500": "end" }
+    },
+    "section": {
+      "initial": "sending",
+      "states": {
+        "sending": {
+          "invoke": { "src": "sendCode", "onDone": "sent", "onError": "start" },
+          "always": { "target": "sent", "guard": "skip" }
+        },
+        "sent": { "type": "final" }
+      },
+      "on": { "CANCEL": "start" },
+      "onDone": "end"
+    },
+    "end": { "type": "final" }
+  }
+}

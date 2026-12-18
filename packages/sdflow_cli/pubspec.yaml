@@ -1,0 +1,27 @@
+name: sdflow_cli
+description: Command line for sdflow flows. Validate them against what an app provides, run scenarios on a virtual clock, and draw them as Mermaid or Graphviz.
+version: 0.7.0
+repository: https://github.com/ItsHarun/sdflow
+issue_tracker: https://github.com/ItsHarun/sdflow/issues
+topics:
+  - workflow
+  - state-machine
+  - server-driven-ui
+  - cli
+
+environment:
+  sdk: ^3.6.0
+
+resolution: workspace
+
+executables:
+  sdflow: sdflow
+
+dependencies:
+  args: ^2.6.0
+  fake_async: ^1.3.1
+  sdflow: ^0.5.0
+
+dev_dependencies:
+  lints: '>=5.1.1 <7.0.0'
+  test: ^1.25.8

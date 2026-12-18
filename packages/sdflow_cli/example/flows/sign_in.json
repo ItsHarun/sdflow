@@ -1,0 +1,47 @@
+{
+  "sdflow": 1,
+  "id": "sign_in",
+  "version": "1",
+  "initial": "phone",
+  "states": {
+    "phone": {
+      "meta": { "view": "text_input", "title": "Your phone number" },
+      "form": {
+        "fields": { "phone": { "type": "string", "required": true, "pattern": "^[0-9]{7,15}$", "maxLength": 15, "bind": "/phone" } }
+      },
+      "on": { "SUBMIT": "sending" }
+    },
+    "sending": {
+      "meta": { "view": "loading", "history": false },
+      "invoke": {
+        "src": "sendCode",
+        "input": { "phone": "/context/phone" },
+        "onDone": "code",
+        "onError": { "target": "phone", "actions": [{ "type": "assign", "params": { "path": "/sendFailed", "value": true } }] }
+      }
+    },
+    "code": {
+      "meta": { "view": "code_input" },
+      "form": {
+        "event": "VERIFY",
+        "fields": { "code": { "type": "string", "required": true, "pattern": "^[0-9]{6}$", "maxLength": 6 } }
+      },
+      "after": { "300000": "expired" },
+      "on": { "VERIFY": "verifying" }
+    },
+    "verifying": {
+      "meta": { "view": "loading", "history": false },
+      "invoke": {
+        "src": "verifyCode",
+        "input": { "phone": "/context/phone", "code": "/event/code" },
+        "onDone": "signedIn",
+        "onError": "code"
+      }
+    },
+    "expired": {
+      "meta": { "view": "message", "title": "That code expired" },
+      "on": { "RESEND": "sending" }
+    },
+    "signedIn": { "type": "final", "output": "/context" }
+  }
+}

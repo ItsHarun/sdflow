@@ -1,0 +1,4 @@
+{
+  "services": ["sendCode", "verifyCode"],
+  "views": ["text_input", "loading", "code_input", "message"]
+}

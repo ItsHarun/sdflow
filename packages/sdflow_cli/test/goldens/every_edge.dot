@@ -1,0 +1,27 @@
+digraph "every_edge" {
+  compound=true;
+  newrank=true;
+  node [shape=box, style=rounded, fontname="Helvetica"];
+  edge [fontname="Helvetica", fontsize=10];
+  "(start)" [shape=point];
+  "(start)" -> "start";
+  "start";
+  subgraph "cluster_section" {
+    label="section";
+    "section (start)" [shape=point];
+    "section (start)" -> "sending";
+    "sending";
+    "sent" [peripheries=2];
+  }
+  "end" [peripheries=2];
+  "start" -> "section (start)" [label="NEXT [isNew]", lhead="cluster_section"];
+  "start" -> "section (start)" [label="NEXT [minAge]", lhead="cluster_section"];
+  "start" -> "end" [label="NEXT [expression]"];
+  "start" -> "start" [label="TICK"];
+  "start" -> "end" [label="after 1500ms"];
+  "section (start)" -> "start" [label="CANCEL", ltail="cluster_section"];
+  "section (start)" -> "end" [label="done", ltail="cluster_section"];
+  "sending" -> "sent" [label="always [skip]"];
+  "sending" -> "sent" [label="done"];
+  "sending" -> "start" [label="error"];
+}

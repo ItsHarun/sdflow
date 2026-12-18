@@ -7,3 +7,4 @@ environment:
 workspace:
   - packages/sdflow
   - packages/sdflow_flutter
+  - packages/sdflow_cli

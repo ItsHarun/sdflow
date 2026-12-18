@@ -1,0 +1,11 @@
+{
+  "name": "a code expires after five minutes",
+  "definition": "../flows/sign_in.json",
+  "registry": { "services": { "sendCode": { "resolve": null }, "verifyCode": { "resolve": null } } },
+  "steps": [
+    { "send": { "type": "SUBMIT", "data": { "phone": "5550100" } }, "expect": { "state": "code", "timers": [{ "state": "code", "delay": 300000 }] } },
+    { "advance": 299999, "expect": { "state": "code" } },
+    { "advance": 1, "expect": { "state": "expired", "timers": [] } },
+    { "send": { "type": "RESEND" }, "expect": { "state": "code" } }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "name": "a valid code signs the user in",
+  "definition": "../flows/sign_in.json",
+  "registry": {
+    "services": { "sendCode": { "resolve": null }, "verifyCode": { "resolve": { "token": "t" } } }
+  },
+  "steps": [
+    { "send": { "type": "SUBMIT", "data": { "phone": "abc" } }, "expect": { "state": "phone", "formErrors": { "phone": { "code": "pattern" } } } },
+    { "send": { "type": "SUBMIT", "data": { "phone": "5550100" } }, "expect": { "state": "code", "context": { "phone": "5550100" } } },
+    { "send": { "type": "VERIFY", "data": { "code": "123456" } }, "expect": { "status": "done", "output": { "phone": "5550100" } } }
+  ]
+}
