@@ -98,6 +98,9 @@ class _A2uiStepViewState extends State<A2uiStepView> {
           key: value.toJson(),
       },
       'canGoBack': _step.canGoBack,
+      'stores': {
+        for (final name in _step.definition.stores) name: _step.store(name),
+      },
     });
   }
 

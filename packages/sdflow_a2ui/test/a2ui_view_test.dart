@@ -120,10 +120,11 @@ Future<FlowEngine> _pump(
   WidgetTester tester, {
   FlowDefinition? definition,
   List<FlowDefinition> flows = const [],
+  FlowRegistry registry = const FlowRegistry(),
 }) async {
   final engine = FlowEngine(
     definition ?? _signIn,
-    registry: const FlowRegistry(),
+    registry: registry,
     flows: flows,
   )..start();
   addTearDown(engine.dispose);
@@ -159,6 +160,45 @@ Future<void> _tap(WidgetTester tester, String label) async {
 }
 
 void main() {
+  testWidgets('a screen shows a store the flow names under /sdflow/stores', (
+    tester,
+  ) async {
+    final cart = FlowStore({'label': '1 item'});
+    final shop = FlowDefinition.parse({
+      'sdflow': 1,
+      'id': 'shop',
+      'version': '1',
+      'initial': 'basket',
+      'states': {
+        'basket': {
+          'meta': _screen([
+            _text('count', {'@path': '/sdflow/stores/cart/label'}),
+          ]),
+          'always': {
+            'target': 'gone',
+            'guard': {
+              '==': [
+                {'var': 'store.cart.label'},
+                'empty',
+              ],
+            },
+          },
+        },
+        'gone': {'type': 'final'},
+      },
+    });
+    await _pump(
+      tester,
+      definition: shop,
+      registry: FlowRegistry(stores: {'cart': cart}),
+    );
+    expect(find.text('1 item'), findsOneWidget);
+
+    cart.set({'label': '2 items'});
+    await tester.pumpAndSettle();
+    expect(find.text('2 items'), findsOneWidget);
+  });
+
   testWidgets('a subflow step draws from its own flow and context', (
     tester,
   ) async {

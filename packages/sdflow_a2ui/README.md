@@ -85,6 +85,8 @@ for the contract.
 - **A2UI's rules apply.** Component ids are identifiers (`send_label`, not `send-label`).
   `Text` has the `body` and `caption` variants, with headings written as Markdown
   (`"## Sign in"`), and `${...}` interpolation works inside a `formatString` call.
+- **Stores** the flow names are under `/sdflow/stores/<name>`, so a `Text` bound to
+  `/sdflow/stores/cart/count` shows the cart's count and updates when it changes.
 - **A screen A2UI rejects** shows an error naming the state. Errors while it runs are
   reported through `FlutterError`.
 

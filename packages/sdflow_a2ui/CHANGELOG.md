@@ -1,3 +1,8 @@
+## 0.9.0
+
+- Requires `sdflow_flutter` 0.9.0. Each store the step's flow names is in the screen's
+  data model under `/sdflow/stores/<name>`, so a `Text` can show the cart's count.
+
 ## 0.8.0
 
 - Requires `sdflow_flutter` 0.8.0: a subflow's steps can be A2UI screens too. Each

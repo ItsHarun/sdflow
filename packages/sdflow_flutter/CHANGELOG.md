@@ -1,3 +1,9 @@
+## 0.9.0
+
+- Requires `sdflow` 0.9.0, so flows can share stores (SPEC §5.9).
+  `FlowStep.store('cart')` returns a store's current value, and a view reading it
+  redraws whenever the store changes.
+
 ## 0.8.0
 
 - Requires `sdflow` 0.8.0, so flows can run subflows. While a state runs one, the

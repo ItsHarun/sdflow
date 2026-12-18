@@ -89,6 +89,50 @@ Future<void> _tap(WidgetTester tester, String label) async {
 }
 
 void main() {
+  testWidgets('a view reading a store redraws when it changes', (
+    tester,
+  ) async {
+    final cart = FlowStore({'count': 1});
+    final engine = FlowEngine(
+        FlowDefinition.parse({
+          'sdflow': 1,
+          'id': 'shop',
+          'version': '1',
+          'initial': 'basket',
+          'states': {
+            'basket': {
+              'meta': {'view': 'basket'},
+              'on': {
+                'ADD': {
+                  'actions': {
+                    'type': 'increment',
+                    'params': {'store': 'cart', 'path': '/count'},
+                  },
+                },
+              },
+            },
+          },
+        }),
+        registry: FlowRegistry(stores: {'cart': cart}))
+      ..start();
+    addTearDown(engine.dispose);
+    await tester.pumpWidget(MaterialApp(
+      home: FlowNavigator(engine: engine, views: {
+        'basket': (context, step) =>
+            Text('items: ${step.store('cart')?['count']}'),
+      }),
+    ));
+    expect(find.text('items: 1'), findsOneWidget);
+
+    cart.set({'count': 4});
+    await tester.pumpAndSettle();
+    expect(find.text('items: 4'), findsOneWidget);
+
+    engine.send(const FlowEvent('ADD'));
+    await tester.pumpAndSettle();
+    expect(find.text('items: 5'), findsOneWidget);
+  });
+
   testWidgets('renders the current state from its meta.view', (tester) async {
     await _pump(tester, _engine());
     expect(find.text('state:one'), findsOneWidget);

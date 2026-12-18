@@ -95,6 +95,11 @@ final class FlowStep {
   /// Whether [back] would move the flow.
   bool get canGoBack => engine.canGoBack;
 
+  /// The current value of the store [name] (SPEC §5.9), or null if the
+  /// engine's registry has none. A flow that names the store sends a new
+  /// snapshot whenever it changes, so a view reading it here redraws.
+  JsonMap? store(String name) => engine.registry.stores[name]?.value;
+
   /// Sends an event to the flow.
   void send(String type, [JsonMap data = const {}]) =>
       engine.send(FlowEvent(type, data: data));

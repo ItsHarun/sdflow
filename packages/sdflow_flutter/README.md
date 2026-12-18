@@ -52,6 +52,7 @@ Inside a view, `step` (or `FlowStep.of(context)`) gives you what the step needs:
 Text(step.meta['label'] as String);           // per-step config from the server
 step.send('SUBMIT', {'value': controller.text}); // move the flow
 AppBar(automaticallyImplyLeading: step.canGoBack);
+Text('${step.store('cart')?['count']} items');  // a store the flow names (SPEC §5.9)
 ```
 
 If the state has a `form`, the engine checks each submit. A view draws the fields,
