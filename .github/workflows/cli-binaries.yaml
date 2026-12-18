@@ -1,0 +1,43 @@
+name: cli-binaries
+# Attaches native `sdflow` executables to an sdflow_cli GitHub release, for
+# backends without Dart. Started by release.yaml on the release's tag.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    if: startsWith(github.ref, 'refs/tags/sdflow_cli-v')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            asset: sdflow-linux-x64
+          - os: macos-latest
+            asset: sdflow-macos-arm64
+          - os: windows-latest
+            asset: sdflow-windows-x64.exe
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      # Flutter, not plain Dart: the workspace includes sdflow_flutter.
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get
+      - run: dart compile exe packages/sdflow_cli/bin/sdflow.dart -o "${{ matrix.asset }}"
+      - name: Smoke test
+        run: |
+          ./${{ matrix.asset }} --version
+          cd packages/sdflow_cli/example
+          "../../../${{ matrix.asset }}" validate flows --app app.json
+          "../../../${{ matrix.asset }}" simulate scenarios
+      - run: gh release upload "$GITHUB_REF_NAME" "${{ matrix.asset }}" --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}

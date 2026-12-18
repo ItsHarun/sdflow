@@ -6,6 +6,7 @@ on:
     tags:
       - 'sdflow-v[0-9]*'
       - 'sdflow_flutter-v[0-9]*'
+      - 'sdflow_cli-v[0-9]*'
       - 'sdflow_a2ui-v[0-9]*'
   workflow_dispatch:
 

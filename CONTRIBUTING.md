@@ -13,6 +13,7 @@ flutter analyze --fatal-infos
 dart format --output=none --set-exit-if-changed .
 (cd packages/sdflow && dart test)
 (cd packages/sdflow_flutter && flutter test)
+(cd packages/sdflow_cli && dart test)
 ```
 
 `packages/sdflow_a2ui` and `demo` are outside the workspace because they need Flutter 3.47

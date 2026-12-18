@@ -26,12 +26,16 @@ jobs:
           flutter-version: ${{ matrix.version }}
       # The workspace only: sdflow_a2ui and demo need Flutter 3.47 (job below).
       - run: flutter pub get
-      - run: dart format --output=none --set-exit-if-changed packages/sdflow packages/sdflow_flutter
-      - run: flutter analyze --fatal-infos packages/sdflow packages/sdflow_flutter
+      - run: dart format --output=none --set-exit-if-changed packages/sdflow packages/sdflow_flutter packages/sdflow_cli
+      - run: flutter analyze --fatal-infos packages/sdflow packages/sdflow_flutter packages/sdflow_cli
       - run: dart test
         working-directory: packages/sdflow
       - run: flutter test
         working-directory: packages/sdflow_flutter
+      - run: dart test
+        working-directory: packages/sdflow_cli
+      # The spec's fixtures through the command people will run.
+      - run: dart run packages/sdflow_cli/bin/sdflow.dart simulate conformance > /dev/null
 
   a2ui:
     if: github.event_name != 'schedule'

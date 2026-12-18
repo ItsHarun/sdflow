@@ -31,7 +31,7 @@ jobs:
         run: |
           set -euo pipefail
           # Order matters: each package depends on the ones before it.
-          for pkg in sdflow sdflow_flutter sdflow_a2ui; do
+          for pkg in sdflow sdflow_flutter sdflow_cli sdflow_a2ui; do
             version=$(sed -n 's/^version: *//p' "packages/$pkg/pubspec.yaml")
             tag="$pkg-v$version"
             if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
@@ -51,6 +51,9 @@ jobs:
             git tag "$tag" "$SHA"
             git push origin "$tag"
             gh release create "$tag" --verify-tag --title "$pkg $version" --notes "$notes"
+            if [ "$pkg" = sdflow_cli ]; then
+              gh workflow run cli-binaries.yaml --ref "$tag"
+            fi
             if $new; then
               echo "::warning::$pkg is not on pub.dev yet. Publish $version by hand from packages/$pkg, then enable automated publishing for tag pattern '$pkg-v{{version}}'."
               continue
